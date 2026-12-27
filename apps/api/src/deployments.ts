@@ -1,16 +1,18 @@
 import { randomBytes } from "node:crypto";
-import { buildLogs, type Db, deployments, projects, users } from "@dropslop/db";
+import { type Db, deployments, projects, users } from "@dropslop/db";
 import {
   type BuildJob,
   enqueueBuild,
   fetchRefs,
   type GitHubRepo,
   parseGitHubUrl,
+  readSavedLines,
 } from "@dropslop/services";
 import type { Queue } from "bullmq";
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { sequence } from "./log-events.ts";
 
 const createBody = z.strictObject({
   repoUrl: z.string().max(200),
@@ -21,8 +23,7 @@ const createBody = z.strictObject({
     .optional(),
 });
 const idParams = z.object({ id: z.uuid() });
-const logsQuery = z.object({ after: z.coerce.number().int().min(0).default(0) });
-const LOG_PAGE_SIZE = 1000;
+const logsQuery = z.object({ after: sequence.default(0) });
 
 // There is no sign-in yet, so every project belongs to this user.
 const LOCAL_USER_EMAIL = "local@dropslop.invalid";
@@ -110,17 +111,12 @@ export function deploymentRoutes(app: FastifyInstance, db: Db, queue: Queue<Buil
     return deployment ?? reply.code(404).send({ error: "Deployment not found" });
   });
 
-  /** Pass the id of the last line as `after` to get the next page. */
+  /** Pass the sequence number of the last line as `after` to get the next page. */
   app.get("/deployments/:id/logs", async (request, reply) => {
     const params = idParams.safeParse(request.params);
     const query = logsQuery.safeParse(request.query);
     if (!params.success) return reply.code(404).send({ error: "Deployment not found" });
     if (!query.success) return reply.code(400).send({ error: z.prettifyError(query.error) });
-    return db
-      .select()
-      .from(buildLogs)
-      .where(and(eq(buildLogs.deploymentId, params.data.id), gt(buildLogs.id, query.data.after)))
-      .orderBy(asc(buildLogs.id))
-      .limit(LOG_PAGE_SIZE);
+    return readSavedLines(db, params.data.id, query.data.after);
   });
 }

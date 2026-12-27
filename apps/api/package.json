@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "node --watch src/index.ts",
     "start": "node src/index.ts",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
     "@dropslop/config": "workspace:*",
@@ -14,6 +15,7 @@
     "bullmq": "^6.9.2",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
+    "ioredis": "^6.2.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

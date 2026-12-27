@@ -1,19 +1,22 @@
 import { type Db, deployments, type DeploymentStage, projects, type StageTimings } from "@dropslop/db";
-import { parseGitHubUrl } from "@dropslop/services";
+import { BuildLog, parseGitHubUrl, publishEnd, saveUnsavedLines } from "@dropslop/services";
 import { and, eq, inArray } from "drizzle-orm";
+import type { Redis } from "ioredis";
 import { BuildContainer, type Limits, removeLeftoverContainers } from "./container.ts";
 import { detectPlan, findOutput } from "./detect.ts";
 import { BuildError } from "./errors.ts";
-import { BuildLog } from "./log.ts";
 import { readOutput } from "./output.ts";
 import { deleteUpload, type Storage, uploadFile } from "./storage.ts";
 
 export interface PipelineContext {
   db: Db;
+  redis: Redis;
   storage: Storage;
   limits: Limits;
   /** Labels this worker's containers, so that it can find them again after a crash. */
   workerId: string;
+  /** Values to remove from build logs. */
+  secrets?: string[];
   /** Aborted when the worker shuts down. */
   shutdown?: AbortSignal;
   /** Replaced in tests, which build from local repositories. */
@@ -31,7 +34,7 @@ function githubCloneUrl(repoUrl: string): string {
 
 /** Builds one queued deployment. Does nothing if it was already picked up. */
 export async function runDeployment(context: PipelineContext, deploymentId: string): Promise<void> {
-  const { db, storage, limits } = context;
+  const { db, redis, storage, limits, secrets } = context;
 
   const [deployment] = await db
     .update(deployments)
@@ -40,7 +43,7 @@ export async function runDeployment(context: PipelineContext, deploymentId: stri
     .returning();
   if (!deployment) return;
 
-  const log = new BuildLog(db, deploymentId);
+  const log = new BuildLog({ db, redis, deploymentId, secrets });
   const timeout = AbortSignal.timeout(limits.timeoutSeconds * 1000);
   const signal = context.shutdown ? AbortSignal.any([timeout, context.shutdown]) : timeout;
   const timings: StageTimings = {};
@@ -143,13 +146,14 @@ export async function runDeployment(context: PipelineContext, deploymentId: stri
     .update(deployments)
     .set({ ...result, stageTimings: timings, finishedAt: new Date() })
     .where(eq(deployments.id, deploymentId));
+  await announceEnd(redis, deploymentId);
 }
 
 /**
  * Cleans up after a worker that crashed: removes its containers and partial uploads, and marks
  * its builds as failed. Must run before this worker takes any job. Assumes one worker per database.
  */
-export async function recover({ db, storage, workerId }: PipelineContext): Promise<void> {
+export async function recover({ db, redis, storage, workerId }: PipelineContext): Promise<void> {
   await removeLeftoverContainers(workerId);
   const interrupted = await db
     .select({ id: deployments.id })
@@ -157,6 +161,7 @@ export async function recover({ db, storage, workerId }: PipelineContext): Promi
     .where(inArray(deployments.status, ["building", "deploying"]));
   for (const { id } of interrupted) {
     await deleteUpload(storage, id);
+    await saveUnsavedLines(db, redis, id);
     await db
       .update(deployments)
       .set({
@@ -165,5 +170,12 @@ export async function recover({ db, storage, workerId }: PipelineContext): Promi
         finishedAt: new Date(),
       })
       .where(eq(deployments.id, id));
+    await announceEnd(redis, id);
   }
+}
+
+/** Only makes readers notice sooner. They also check the status every few seconds. */
+async function announceEnd(redis: Redis, deploymentId: string) {
+  if (redis.status !== "ready") return;
+  await publishEnd(redis, deploymentId).catch((error) => console.error("redis:", error.message));
 }

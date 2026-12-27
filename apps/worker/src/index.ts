@@ -29,6 +29,7 @@ const shutdown = new AbortController();
 
 const context: PipelineContext = {
   db: services.db,
+  redis: services.redis,
   storage: { client: services.storage, bucket: env.S3_BUCKET },
   limits: {
     timeoutSeconds: env.BUILD_TIMEOUT_SECONDS,
@@ -37,6 +38,8 @@ const context: PipelineContext = {
     diskMb: env.BUILD_DISK_MB,
     outputMb: env.MAX_OUTPUT_MB,
   },
+  // Build containers never receive these. This is a second line of defence.
+  secrets: [env.DATABASE_URL, env.S3_SECRET_KEY],
   // Only one worker can hold the port, so no running worker on this machine shares this id.
   workerId: String(env.WORKER_PORT),
   shutdown: shutdown.signal,

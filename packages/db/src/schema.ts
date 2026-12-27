@@ -1,11 +1,12 @@
 import { sql } from "drizzle-orm";
 import {
-  bigint,
   check,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -108,17 +109,17 @@ export const deployments = pgTable(
 export const buildLogs = pgTable(
   "build_logs",
   {
-    // Sequential, so ordering by id gives log order and works as a streaming cursor.
-    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
     deploymentId: uuid("deployment_id")
       .notNull()
       .references(() => deployments.id, { onDelete: "cascade" }),
+    /** Counts up from 1 within a deployment, without gaps. */
+    seq: integer("seq").notNull(),
     stage: deploymentStage("stage"),
     stream: logStream("stream").notNull().default("stdout"),
     message: text("message").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("build_logs_deployment_id_id_idx").on(t.deploymentId, t.id)],
+  (t) => [primaryKey({ columns: [t.deploymentId, t.seq] })],
 );
 
 export const domains = pgTable(

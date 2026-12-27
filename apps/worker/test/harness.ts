@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { allKeys, loadEnv } from "@dropslop/config";
 import { buildLogs, createDb, type Db, deployments, projects, runMigrations, users } from "@dropslop/db";
-import { createStorage, ensureBucket } from "@dropslop/services";
+import { createRedis, createStorage, ensureBucket } from "@dropslop/services";
 import { GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { asc, eq } from "drizzle-orm";
 import { BUILDER_IMAGE, docker, type Limits } from "../src/container.ts";
@@ -22,6 +22,7 @@ export function createContext(workerId: string, overrides: Partial<Limits> = {})
   url.pathname = DATABASE;
   return {
     db: createDb(url.href),
+    redis: createRedis(env.REDIS_URL),
     storage: { client: createStorage(env), bucket: BUCKET },
     limits: { ...limits, ...overrides },
     workerId: `test-${workerId}`,
@@ -29,7 +30,8 @@ export function createContext(workerId: string, overrides: Partial<Limits> = {})
   };
 }
 
-export async function closeContext({ db, storage }: PipelineContext) {
+export async function closeContext({ db, redis, storage }: PipelineContext) {
+  redis.disconnect();
   storage.client.destroy();
   await db.$client.end();
 }
@@ -75,7 +77,7 @@ export async function createDeployment(db: Db, fixture: string): Promise<string>
 /** Everything a test may want to check about a finished deployment. */
 export async function inspect({ db, storage }: PipelineContext, id: string) {
   const [deployment] = await db.select().from(deployments).where(eq(deployments.id, id));
-  const logs = await db.select().from(buildLogs).where(eq(buildLogs.deploymentId, id)).orderBy(asc(buildLogs.id));
+  const logs = await db.select().from(buildLogs).where(eq(buildLogs.deploymentId, id)).orderBy(asc(buildLogs.seq));
   const prefix = `deployments/${id}/`;
   const list = await storage.client.send(new ListObjectsV2Command({ Bucket: storage.bucket, Prefix: prefix }));
   return {

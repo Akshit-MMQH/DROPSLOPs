@@ -1,0 +1,36 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 3rem;
+}
+.log {
+  background: #16181d;
+  color: #e6e6e6;
+  font: 13px/1.5 ui-monospace, Consolas, monospace;
+  height: 65vh;
+  overflow: auto;
+  padding: 0.75rem;
+}
+.line {
+  display: flex;
+  gap: 1rem;
+}
+.line .seq {
+  min-width: 3rem;
+  text-align: right;
+}
+.line .seq,
+.line time,
+.line .stage {
+  color: #969ba5;
+  flex: none;
+}
+.line .stage {
+  min-width: 3.5rem;
+}
+.line .message {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.line.system .message {
+  color: #8ab4ff;
+}

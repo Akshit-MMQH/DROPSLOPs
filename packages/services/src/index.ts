@@ -9,9 +9,12 @@ import { createDb } from "@dropslop/db";
 import { Redis } from "ioredis";
 import { type Check, runChecks } from "./health.ts";
 
+export * from "./build-log.ts";
 export * from "./github.ts";
 export * from "./health.ts";
+export * from "./log-stream.ts";
 export * from "./queue.ts";
+export * from "./redact.ts";
 
 export const serviceKeys = [
   "DATABASE_URL",
@@ -43,11 +46,16 @@ export async function ensureBucket(storage: S3Client, bucket: string) {
   }
 }
 
+export function createRedis(url: string) {
+  const redis = new Redis(url);
+  redis.on("error", (error) => console.error("redis:", error.message));
+  return redis;
+}
+
 /** Connections to Postgres, Redis and object storage, shared by the API and the worker. */
 export function connectServices(env: ServiceEnv) {
   const db = createDb(env.DATABASE_URL);
-  const redis = new Redis(env.REDIS_URL);
-  redis.on("error", (error) => console.error("redis:", error.message));
+  const redis = createRedis(env.REDIS_URL);
   const storage = createStorage(env);
 
   return {

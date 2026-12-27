@@ -33,7 +33,8 @@ curl http://127.0.0.1:4000/deployments -H "content-type: application/json" \
 ```
 
 `branch` and `commitSha` (all 40 characters) are optional. Follow the build with
-`GET /deployments/:id` and `GET /deployments/:id/logs?after=<last log id>`.
+`GET /deployments/:id`, or open http://127.0.0.1:3000/deployments/:id to watch the log live. You can
+also start a deployment from the home page.
 
 The worker clones, installs and builds inside a new container for each deployment, then uploads the
 result to `deployments/{id}/` in storage. npm, pnpm and yarn are supported, and so are plain HTML
@@ -42,6 +43,17 @@ repositories without a build script. The limits are at the end of `.env.example`
 Build code is untrusted. Its container has no privileges and can only reach public HTTPS addresses,
 through `docker/builder/proxy.mjs`. After changing anything in `docker/builder`, run
 `docker compose build build-proxy`.
+
+### Build logs
+
+The worker numbers the lines of each build 1, 2, 3 and so on, removes secrets, publishes each line to
+a Redis stream and saves it to Postgres in batches. The number is also the SSE event id.
+
+- `GET /deployments/:id/logs/stream`: Server-Sent Events. Continues after `Last-Event-ID` (or
+  `?after=`), first from Postgres and then live from Redis. Events: `line`, `ping`, `end`.
+- `GET /deployments/:id/logs?after=<seq>`: saved lines as JSON, 1000 at a time
+
+A log holds at most 50,000 lines or 2 million characters, and a line at most 4,000 characters.
 
 Run one worker per database: at startup, it marks every unfinished build as failed.
 
