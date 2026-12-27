@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+allowBuilds:
+  # Neither needs its install script: esbuild (used by drizzle-kit) gets its binary from an
+  # optional dependency, and msgpackr-extract is an optional speed-up for bullmq.
+  esbuild: false
+  msgpackr-extract: false

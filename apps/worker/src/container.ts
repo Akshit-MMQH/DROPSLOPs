@@ -1,0 +1,190 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import type { Readable } from "node:stream";
+
+export const BUILDER_IMAGE = "dropslop-builder";
+const NETWORK = "dropslop-builds";
+const PROXY = "http://build-proxy:3128";
+const WORKER_LABEL = "dropslop.worker";
+/** Extra container lifetime after the build's time limit. Normally the worker removes it first. */
+const LIFETIME_MARGIN_SECONDS = 60;
+
+export interface Limits {
+  timeoutSeconds: number;
+  cpus: number;
+  memoryMb: number;
+  diskMb: number;
+  outputMb: number;
+}
+
+interface ExecOptions {
+  cwd?: string;
+  signal?: AbortSignal;
+  /** Called with raw chunks. Await-free, so callers must keep up or drop data. */
+  onOutput?: (stream: "stdout" | "stderr", chunk: Buffer) => void;
+}
+
+function startDocker(args: string[], signal?: AbortSignal): ChildProcess {
+  return spawn("docker", args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, signal });
+}
+
+function waitForExit(child: ChildProcess): Promise<number> {
+  return new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", (code) => resolve(code ?? 1));
+  });
+}
+
+/** Runs a docker command and returns its output. Throws if it fails. */
+export async function docker(args: string[], signal?: AbortSignal): Promise<string> {
+  const child = startDocker(args, signal);
+  let stdout = "";
+  let stderr = "";
+  child.stdout?.on("data", (chunk) => (stdout += chunk));
+  child.stderr?.on("data", (chunk) => (stderr += chunk));
+  const code = await waitForExit(child);
+  if (code !== 0) throw new Error(`docker ${args[0]} failed: ${stderr.trim()}`);
+  return stdout.trim();
+}
+
+/**
+ * A disposable container for one build. Every file of the build lives in its memory-backed
+ * /workspace, so removing the container removes everything and nothing is written to this machine.
+ */
+export class BuildContainer {
+  readonly name: string;
+
+  private constructor(name: string) {
+    this.name = name;
+  }
+
+  static async start(options: {
+    deploymentId: string;
+    workerId: string;
+    limits: Limits;
+    signal: AbortSignal;
+  }): Promise<BuildContainer> {
+    const { limits } = options;
+    const container = new BuildContainer(`dropslop-build-${options.deploymentId}`);
+    const env = {
+      CI: "true",
+      HOME: "/workspace/home",
+      COREPACK_HOME: "/workspace/home/corepack",
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
+      GIT_TERMINAL_PROMPT: "0",
+      HTTP_PROXY: PROXY,
+      HTTPS_PROXY: PROXY,
+      http_proxy: PROXY,
+      https_proxy: PROXY,
+      YARN_HTTP_PROXY: PROXY,
+      YARN_HTTPS_PROXY: PROXY,
+      NODE_USE_ENV_PROXY: "1",
+      npm_config_audit: "false",
+      npm_config_fund: "false",
+      npm_config_update_notifier: "false",
+    };
+    try {
+      await docker(
+        [
+          "run",
+          "--detach",
+          "--rm",
+          "--init",
+          "--pull=never",
+          `--name=${container.name}`,
+          `--label=${WORKER_LABEL}=${options.workerId}`,
+          "--user=1000:1000",
+          "--cap-drop=ALL",
+          "--security-opt=no-new-privileges",
+          "--read-only",
+          `--tmpfs=/workspace:rw,exec,nosuid,nodev,mode=0700,uid=1000,gid=1000,size=${limits.diskMb}m`,
+          "--tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777,size=256m",
+          `--cpus=${limits.cpus}`,
+          `--memory=${limits.memoryMb}m`,
+          `--memory-swap=${limits.memoryMb}m`, // Same as the memory limit, which disables swap
+          "--pids-limit=512",
+          `--network=${NETWORK}`,
+          "--log-driver=none",
+          "--workdir=/workspace",
+          ...Object.entries(env).map(([key, value]) => `--env=${key}=${value}`),
+          BUILDER_IMAGE,
+          // The container ends itself, even if the worker is gone.
+          "sleep",
+          String(limits.timeoutSeconds + LIFETIME_MARGIN_SECONDS),
+        ],
+        options.signal,
+      );
+    } catch (error) {
+      // An aborted `docker run` may still have created the container.
+      await container.remove();
+      throw error;
+    }
+    return container;
+  }
+
+  /** Runs a command in the container and returns its exit code. */
+  async exec(command: string[], options: ExecOptions = {}): Promise<number> {
+    const child = this.spawn(command, options);
+    child.stdout?.on("data", (chunk) => options.onOutput?.("stdout", chunk));
+    child.stderr?.on("data", (chunk) => options.onOutput?.("stderr", chunk));
+    return waitForExit(child);
+  }
+
+  /** Runs a short command and returns at most 1 MB of its output, or null if it fails. */
+  async read(command: string[], options: ExecOptions = {}): Promise<string | null> {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    const code = await this.exec(command, {
+      ...options,
+      onOutput(stream, chunk) {
+        size += chunk.length;
+        if (stream === "stdout" && size <= 1_000_000) chunks.push(chunk);
+      },
+    });
+    return code === 0 ? Buffer.concat(chunks).toString("utf8") : null;
+  }
+
+  /** Runs a command and hands over its output as a stream. */
+  stream(command: string[], options: ExecOptions = {}): { output: Readable; exit: Promise<number> } {
+    const child = this.spawn(command, options);
+    child.stderr?.resume();
+    if (!child.stdout) throw new Error("docker exec has no output stream");
+    return { output: child.stdout, exit: waitForExit(child) };
+  }
+
+  /** Explains a failed command if the container hit one of its limits. */
+  async limitReached(limits: Limits): Promise<string | null> {
+    const events = await this.read(["cat", "/sys/fs/cgroup/memory.events"]);
+    if (/^oom_kill [1-9]/m.test(events ?? "")) {
+      return `it ran out of memory (limit ${limits.memoryMb} MB)`;
+    }
+    const free = await this.read(["df", "--output=avail", "/workspace"]);
+    if (free !== null && Number(free.trim().split("\n").at(-1)) < 1024) {
+      return `it ran out of disk space (limit ${limits.diskMb} MB)`;
+    }
+    return null;
+  }
+
+  async remove(): Promise<void> {
+    await removeContainers([this.name]);
+  }
+
+  private spawn(command: string[], { cwd = "/workspace", signal }: ExecOptions): ChildProcess {
+    return startDocker(["exec", `--workdir=${cwd}`, this.name, ...command], signal);
+  }
+}
+
+async function removeContainers(names: string[]): Promise<void> {
+  if (names.length === 0) return;
+  try {
+    await docker(["rm", "--force", "--volumes", ...names]);
+  } catch (error) {
+    // Already gone, or already being removed because of --rm.
+    if (!/No such container|already in progress/.test(String(error))) throw error;
+  }
+}
+
+/** Removes the build containers left behind by a worker that crashed. */
+export async function removeLeftoverContainers(workerId: string): Promise<void> {
+  const ids = await docker(["ps", "-aq", `--filter=label=${WORKER_LABEL}=${workerId}`]);
+  await removeContainers(ids.split("\n").filter(Boolean));
+}

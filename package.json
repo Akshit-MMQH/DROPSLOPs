@@ -1,0 +1,26 @@
+{
+  "name": "dropslop",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.5.2",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "health": "node scripts/health.ts",
+    "db:generate": "pnpm --filter @dropslop/db generate",
+    "services:stop": "docker compose down",
+    "typecheck": "pnpm -r --parallel typecheck && tsc --noEmit",
+    "test": "pnpm -r --parallel test"
+  },
+  "dependencies": {
+    "@dropslop/config": "workspace:*",
+    "@dropslop/db": "workspace:*",
+    "@dropslop/services": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}

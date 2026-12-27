@@ -1,0 +1,37 @@
+import { pathToFileURL } from "node:url";
+import { loadEnv } from "@dropslop/config";
+import type { HealthReport } from "@dropslop/services";
+
+/** Prints the health of every app. Returns true only if all of them pass. */
+export async function checkApps({ quiet = false } = {}) {
+  const env = loadEnv(["WEB_PORT", "API_PORT", "WORKER_PORT"]);
+  const apps = { web: env.WEB_PORT, api: env.API_PORT, worker: env.WORKER_PORT };
+
+  const results = await Promise.all(
+    Object.entries(apps).map(async ([name, port]) => {
+      const url = `http://127.0.0.1:${port}`;
+      try {
+        const response = await fetch(`${url}/health`, { signal: AbortSignal.timeout(10_000) });
+        const report = (await response.json()) as HealthReport;
+        // The name check catches an unrelated program answering on this port.
+        const ok = response.ok && report.status === "ok" && report.service === name;
+        const checks = Object.entries(report.checks).map(([check, status]) => `${check}: ${status}`);
+        return { name, url, ok, detail: checks.join(", ") };
+      } catch {
+        return { name, url, ok: false, detail: "no valid response" };
+      }
+    }),
+  );
+
+  const healthy = results.every((result) => result.ok);
+  if (healthy || !quiet) {
+    for (const { name, url, ok, detail } of results) {
+      console.log(`${ok ? "PASS" : "FAIL"}  ${name.padEnd(7)} ${url}  (${detail})`);
+    }
+  }
+  return healthy;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  process.exitCode = (await checkApps()) ? 0 : 1;
+}

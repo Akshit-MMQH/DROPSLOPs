@@ -1,0 +1,87 @@
+name: dropslop
+
+# Every port is published on 127.0.0.1 only, so nothing is reachable from the network.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # -h forces TCP: the temporary server used during first-time init only listens on a socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  minio:
+    # MinIO no longer publishes free images, so this takes the binary from Chainguard's build
+    # of the open-source version (pinned by digest: only its "latest" tag is free). That image
+    # has no shell or HTTP client, so the binary is copied to Alpine to allow a health check.
+    build:
+      dockerfile_inline: |
+        FROM alpine:3.22
+        COPY --from=cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7 /usr/bin/minio /usr/bin/minio
+        RUN adduser -D minio && mkdir /data && chown minio /data
+        USER minio
+        ENTRYPOINT ["/usr/bin/minio"]
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?}
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Internet access for build containers. See docker/builder/proxy.mjs.
+  build-proxy:
+    image: dropslop-builder
+    build: docker/builder
+    command: ["node", "/opt/proxy.mjs"]
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [builds, egress]
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(3128,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+networks:
+  # Internal: containers here cannot reach the internet, this machine or the other services.
+  builds:
+    name: dropslop-builds
+    internal: true
+  egress:
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
