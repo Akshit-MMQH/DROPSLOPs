@@ -9,7 +9,7 @@ import { createStorage, ensureBucket } from "@dropslop/services";
 import { checkApps } from "./health.ts";
 
 const STARTUP_TIMEOUT_MS = 90_000;
-const appNames = ["web", "api", "worker"];
+const appNames = ["web", "api", "worker", "sites"];
 const apps: ChildProcess[] = [];
 
 function stopApps() {

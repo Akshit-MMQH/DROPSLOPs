@@ -1,4 +1,5 @@
 import type { LogLine } from "@dropslop/services";
+import type { StatusUpdate } from "./types.ts";
 
 export interface LogEnd {
   status: string;
@@ -18,6 +19,7 @@ export function followLog(
   url: string,
   handlers: {
     onLine: (line: LogLine) => void;
+    onStatus: (status: StatusUpdate) => void;
     onEnd: (end: LogEnd) => void;
     onConnection: (connected: boolean) => void;
   },
@@ -49,6 +51,10 @@ export function followLog(
       if (line.seq <= last) return;
       last = line.seq;
       handlers.onLine(line);
+    });
+    current.addEventListener("status", (event) => {
+      alive();
+      handlers.onStatus(JSON.parse(event.data) as StatusUpdate);
     });
     current.addEventListener("end", (event) => {
       stop();

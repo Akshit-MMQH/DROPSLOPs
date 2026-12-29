@@ -13,6 +13,7 @@ import { and, asc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { sequence } from "./log-events.ts";
+import type { createViews } from "./views.ts";
 
 const createBody = z.strictObject({
   repoUrl: z.string().max(200),
@@ -57,14 +58,26 @@ async function findOrCreateProject(db: Db, repo: GitHubRepo, defaultBranch: stri
   return created;
 }
 
-export function deploymentRoutes(app: FastifyInstance, db: Db, queue: Queue<BuildJob>) {
+export function deploymentRoutes(
+  app: FastifyInstance,
+  db: Db,
+  queue: Queue<BuildJob>,
+  views: ReturnType<typeof createViews>,
+) {
+  app.get("/projects", () => views.projects());
+
+  app.get("/projects/:slug", async (request, reply) => {
+    const { slug } = request.params as { slug: string };
+    return (await views.project(slug)) ?? reply.code(404).send({ error: "Project not found" });
+  });
+
   app.post("/deployments", async (request, reply) => {
     const body = createBody.safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: z.prettifyError(body.error) });
 
     const repo = parseGitHubUrl(body.data.repoUrl);
     if (!repo) {
-      return reply.code(400).send({ error: "repoUrl must look like https://github.com/owner/repo" });
+      return reply.code(400).send({ error: "The repository URL must look like https://github.com/owner/repo" });
     }
 
     let refs: Awaited<ReturnType<typeof fetchRefs>>;
@@ -105,9 +118,7 @@ export function deploymentRoutes(app: FastifyInstance, db: Db, queue: Queue<Buil
 
   app.get("/deployments/:id", async (request, reply) => {
     const params = idParams.safeParse(request.params);
-    const [deployment] = params.success
-      ? await db.select().from(deployments).where(eq(deployments.id, params.data.id))
-      : [];
+    const deployment = params.success ? await views.deployment(params.data.id) : null;
     return deployment ?? reply.code(404).send({ error: "Deployment not found" });
   });
 

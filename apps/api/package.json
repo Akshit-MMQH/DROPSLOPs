@@ -2,6 +2,9 @@
   "name": "@dropslop/api",
   "private": true,
   "type": "module",
+  "exports": {
+    "./views": "./src/views.ts"
+  },
   "scripts": {
     "dev": "node --watch src/index.ts",
     "start": "node src/index.ts",

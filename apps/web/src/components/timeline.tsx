@@ -1,0 +1,199 @@
+"use client";
+
+import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  classify,
+  durationOf,
+  formatChange,
+  formatDuration,
+  LABELS,
+  type Stage,
+  STAGES,
+  stageAt,
+  ticks,
+  type Trace,
+  visibleSegments,
+} from "../timeline";
+
+const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
+
+/**
+ * Two deployments on one ruler. `at` is the moment being shown, in seconds since the first stage
+ * started: the present for a running build, the playhead in a replay, or the end.
+ */
+export function Timeline(props: {
+  trace: Trace | null;
+  previous: Trace | null;
+  at: number;
+  active: boolean;
+  failed: boolean;
+  replaying: boolean;
+  selected: Stage | null;
+  onSelect: (stage: Stage) => void;
+  /** Absent while there is nothing to replay. */
+  onScrub?: (at: number) => void;
+}) {
+  const { trace, previous, at, active, failed, replaying, selected, onSelect, onScrub } = props;
+  const [ruler, width] = useWidth();
+
+  const total = trace?.total ?? at;
+  // The scale is only as long as it has to be, and stretches smoothly once a build outgrows it.
+  const domain = Math.max((replaying || !active ? total : at) * 1.04, (previous?.total ?? 0) * 1.04, 5);
+  const segments = trace ? visibleSegments(trace, at) : [];
+  // In a replay, the previous deployment runs along from the same starting line.
+  const ghost = previous ? visibleSegments(previous, replaying ? at : Number.POSITIVE_INFINITY) : [];
+  const current = trace && (active || replaying) ? stageAt(trace, at) : null;
+  const last = trace?.segments.at(-1);
+
+  return (
+    <section className="timeline" aria-label="Deployment timeline">
+      <div className="scope">
+        <div className="ruler" ref={ruler} aria-hidden="true">
+          {ticks(domain, width < 500 ? 5 : 10).map((time) => (
+            <span key={time} style={{ left: percent(time, domain) }}>
+              {time < 60 ? `${time}s` : `${Math.floor(time / 60)}m${time % 60 ? ` ${time % 60}s` : ""}`}
+            </span>
+          ))}
+        </div>
+
+        {/* The buttons below do the same for the keyboard and screen readers, at a size that can be hit. */}
+        <div className="track" aria-hidden="true">
+          {segments.map(({ stage, start, end }) => {
+            const isLast = stage === last?.stage;
+            const unrecorded = isLast && !active && last.end === null;
+            const state = [
+              "segment",
+              stage,
+              stage === current && "running",
+              stage === selected && "selected",
+              isLast && failed && !replaying && "failed",
+              unrecorded && "unrecorded",
+            ];
+            return (
+              <button
+                key={stage}
+                type="button"
+                tabIndex={-1}
+                className={state.filter(Boolean).join(" ")}
+                style={{ left: percent(start, domain), width: percent(end - start, domain) }}
+                title={unrecorded ? LABELS[stage] : `${LABELS[stage]} ${formatDuration(end - start)}`}
+                onClick={() => onSelect(stage)}
+              >
+                <span className="label">
+                  <b>{LABELS[stage]}</b>
+                  {!unrecorded && <span>{(end - start).toFixed(1)}s</span>}
+                </span>
+              </button>
+            );
+          })}
+          {!trace && <p className="track-note">Waiting for the build worker. It builds one deployment at a time.</p>}
+        </div>
+
+        {previous && (
+          <div className="track ghost" aria-hidden="true">
+            {ghost
+              .filter(({ end }) => Number.isFinite(end))
+              .map(({ stage, start, end }) => (
+                <span
+                  key={stage}
+                  className="segment"
+                  style={{ left: percent(start, domain), width: percent(end - start, domain) }}
+                >
+                  <span className="label">{LABELS[stage]}</span>
+                </span>
+              ))}
+          </div>
+        )}
+
+        {trace && (active || replaying) && (
+          <div className="playhead" aria-hidden="true" style={{ left: percent(at, domain) }} />
+        )}
+        {trace && onScrub && (
+          <input
+            type="range"
+            className="scrubber"
+            aria-label="Replay position"
+            aria-valuetext={`${at.toFixed(1)} seconds, ${LABELS[stageAt(trace, at) ?? "clone"]}`}
+            min={0}
+            max={total}
+            step={0.1}
+            value={at}
+            style={{ "--extent": percent(total, domain) } as CSSProperties}
+            onChange={(event) => onScrub(Number(event.target.value))}
+          />
+        )}
+      </div>
+
+      <Readouts {...props} current={current} />
+    </section>
+  );
+}
+
+function Readouts({
+  trace,
+  previous,
+  at,
+  active,
+  failed,
+  current,
+  selected,
+  onSelect,
+}: Parameters<typeof Timeline>[0] & { current: Stage | null }) {
+  function moveFocus(event: KeyboardEvent<HTMLElement>) {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled)")];
+    const next = buttons[buttons.indexOf(document.activeElement as HTMLElement) + step];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  }
+
+  return (
+    <ol className="readouts" onKeyDown={moveFocus}>
+      {STAGES.map((stage) => {
+        const segment = trace?.segments.find((s) => s.stage === stage);
+        const duration = durationOf(trace, stage);
+        const before = durationOf(previous, stage);
+        // A stage that failed did not finish its work, so its time says nothing about speed.
+        const broken = failed && stage === trace?.segments.at(-1)?.stage;
+        const change = duration !== null && before !== null && !broken ? duration - before : null;
+        let value: string;
+        if (segment && active && segment.end === null) value = `${Math.max(0, at - segment.start).toFixed(1)}s`;
+        else if (duration !== null) value = formatDuration(duration);
+        else if (segment) value = "Not recorded";
+        else if (active) value = "Waiting";
+        // Every successful deployment goes live, but this was not always timed.
+        else value = stage === "activate" && !failed ? "Not recorded" : "Not run";
+        return (
+          <li key={stage}>
+            <button
+              type="button"
+              disabled={!segment}
+              aria-pressed={selected === stage}
+              data-current={current === stage || undefined}
+              onClick={() => onSelect(stage)}
+            >
+              <span className="name">{LABELS[stage]}</span>
+              <span className={segment ? "value" : "value none"}>{value}</span>
+              {change !== null && <span className={`change ${classify(change)}`}>{formatChange(change)}</span>}
+              {change === null && before !== null && <span className="change">was {formatDuration(before)}</span>}
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(1000);
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 1000));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}

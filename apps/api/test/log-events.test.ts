@@ -78,6 +78,7 @@ class Client {
   readonly lines: LogLine[] = [];
   lastEventId = "";
   end: { status: string } | null = null;
+  readonly statuses: { status: string; stageTimings: object; now: string }[] = [];
   private readonly url: string;
 
   constructor(id: string) {
@@ -115,6 +116,7 @@ class Client {
     const data = JSON.parse(fields.get("data") ?? "null");
     if (fields.has("id")) this.lastEventId = fields.get("id")!;
     if (fields.get("event") === "line") this.lines.push(data);
+    if (fields.get("event") === "status") this.statuses.push(data);
     if (fields.get("event") === "end") this.end = data;
   }
 }
@@ -244,6 +246,31 @@ describe("log stream", { concurrency: true }, () => {
     assert.deepEqual(messages.slice(2), ["red", "spam", "spam", "Log limit reached. Further output is not shown.", "The build failed"]);
     const stored = JSON.stringify(await redis.xrange(logStreamKey(build.id), "-", "+"));
     assert.ok(stored.includes("spam") && !stored.includes("correct-hor"));
+  });
+
+  it("sends the stage times when a new stage starts and when the build ends", async () => {
+    const build = await startBuild();
+    const client = new Client(build.id);
+    const following = client.connect();
+    const save = (values: Partial<typeof deployments.$inferInsert>) =>
+      db.update(deployments).set(values).where(eq(deployments.id, build.id));
+    while (client.statuses.length === 0) await sleep(10);
+    const startedAt = new Date().toISOString();
+    await save({ stageTimings: { clone: { startedAt } } });
+    build.print("a\n");
+    await sleep(300);
+    const install = { startedAt: new Date().toISOString() };
+    await save({ stageTimings: { clone: { startedAt, finishedAt: install.startedAt }, install } });
+    build.log.stage = "install";
+    build.print("b\n");
+    await sleep(300);
+    await build.finish();
+    await following;
+    assert.deepEqual(
+      client.statuses.map((s) => [s.status, Object.keys(s.stageTimings).length]),
+      [["building", 0], ["building", 1], ["building", 2], ["ready", 2]],
+    );
+    assert.ok(Math.abs(Date.parse(client.statuses[0]!.now) - Date.now()) < 60_000);
   });
 
   it("rejects an invalid position and an unknown deployment", async () => {

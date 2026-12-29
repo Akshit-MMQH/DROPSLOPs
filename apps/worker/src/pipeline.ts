@@ -1,11 +1,12 @@
 import { type Db, deployments, type DeploymentStage, projects, type StageTimings } from "@dropslop/db";
 import { BuildLog, parseGitHubUrl, publishEnd, saveUnsavedLines } from "@dropslop/services";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { BuildContainer, type Limits, removeLeftoverContainers } from "./container.ts";
 import { detectPlan, findOutput } from "./detect.ts";
 import { BuildError } from "./errors.ts";
 import { readOutput } from "./output.ts";
+import { checkSite } from "./site-check.ts";
 import { deleteUpload, type Storage, uploadFile } from "./storage.ts";
 
 export interface PipelineContext {
@@ -13,6 +14,8 @@ export interface PipelineContext {
   redis: Redis;
   storage: Storage;
   limits: Limits;
+  /** The local port of the site server, which has to serve a site before it can go live. */
+  sitesPort: number;
   /** Labels this worker's containers, so that it can find them again after a crash. */
   workerId: string;
   /** Values to remove from build logs. */
@@ -55,7 +58,7 @@ export async function runDeployment(context: PipelineContext, deploymentId: stri
     log.stage = name;
     const timing: { startedAt: string; finishedAt?: string } = { startedAt: new Date().toISOString() };
     timings[name] = timing;
-    const status = name === "upload" ? "deploying" : "building";
+    const status = name === "upload" || name === "activate" ? "deploying" : "building";
     await db.update(deployments).set({ status, stageTimings: timings }).where(eq(deployments.id, deploymentId));
     try {
       return await run();
@@ -80,6 +83,7 @@ export async function runDeployment(context: PipelineContext, deploymentId: stri
     const sha = deployment.commitSha;
 
     const box = await stage("clone", async () => {
+      log.system("Starting a build container");
       const box = await BuildContainer.start({ deploymentId, workerId: context.workerId, limits, signal });
       container = box;
       log.system(`Cloning ${project.repoUrl} at ${sha}`);
@@ -119,6 +123,18 @@ export async function runDeployment(context: PipelineContext, deploymentId: stri
       if ((await exit) !== 0) throw new Error("tar failed while reading the output");
       log.system(`Uploaded ${count} files (${(bytes / 1024).toFixed(1)} KB)`);
     });
+
+    await stage("activate", async () => {
+      log.system("Checking that the site responds");
+      await checkSite(context.sitesPort, deploymentId, signal);
+      if (deployment.branch !== project.productionBranch) {
+        log.system(`Ready. Only ${project.productionBranch} replaces the live site`);
+        return;
+      }
+      // Last, so that the current site stays up if anything before this fails.
+      const switched = await activate(db, project.id, deploymentId);
+      log.system(switched ? "Live" : "Ready. A newer deployment is already live");
+    });
   } catch (error) {
     let errorReason: string;
     if (context.shutdown?.aborted) errorReason = "The build worker was stopped during the build";
@@ -149,6 +165,22 @@ export async function runDeployment(context: PipelineContext, deploymentId: stri
   await announceEnd(redis, deploymentId);
 }
 
+/** Points the project's address at this deployment, unless a newer one is already live. */
+async function activate(db: Db, projectId: string, deploymentId: string): Promise<boolean> {
+  const createdAt = (id: unknown) => sql`(select created_at from deployments where id = ${id})`;
+  const updated = await db
+    .update(projects)
+    .set({ activeDeploymentId: deploymentId })
+    .where(
+      and(
+        eq(projects.id, projectId),
+        sql`coalesce(${createdAt(projects.activeDeploymentId)} < ${createdAt(deploymentId)}, true)`,
+      ),
+    )
+    .returning({ id: projects.id });
+  return updated.length > 0;
+}
+
 /**
  * Cleans up after a worker that crashed: removes its containers and partial uploads, and marks
  * its builds as failed. Must run before this worker takes any job. Assumes one worker per database.
@@ -156,10 +188,21 @@ export async function runDeployment(context: PipelineContext, deploymentId: stri
 export async function recover({ db, redis, storage, workerId }: PipelineContext): Promise<void> {
   await removeLeftoverContainers(workerId);
   const interrupted = await db
-    .select({ id: deployments.id })
+    .select({ id: deployments.id, activeId: projects.activeDeploymentId })
     .from(deployments)
+    .innerJoin(projects, eq(projects.id, deployments.projectId))
     .where(inArray(deployments.status, ["building", "deploying"]));
-  for (const { id } of interrupted) {
+  for (const { id, activeId } of interrupted) {
+    if (id === activeId) {
+      // It went live just before the crash, so only the bookkeeping is missing.
+      await saveUnsavedLines(db, redis, id);
+      await db
+        .update(deployments)
+        .set({ status: "ready", finishedAt: new Date() })
+        .where(eq(deployments.id, id));
+      await announceEnd(redis, id);
+      continue;
+    }
     await deleteUpload(storage, id);
     await saveUnsavedLines(db, redis, id);
     await db

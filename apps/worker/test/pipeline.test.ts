@@ -4,9 +4,22 @@ import { once } from "node:events";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { deployments } from "@dropslop/db";
+import { eq } from "drizzle-orm";
 import { uploadFile } from "../src/storage.ts";
 import { recover, runDeployment } from "../src/pipeline.ts";
-import { closeContext, createContext, createDeployment, inspect, readFile, setUp, tearDownRepos } from "./harness.ts";
+import {
+  closeContext,
+  createContext,
+  createDeployment,
+  getProject,
+  inspect,
+  readFile,
+  redeploy,
+  setUp,
+  tearDownRepos,
+  visit,
+} from "./harness.ts";
 
 const context = createContext("main");
 
@@ -36,7 +49,7 @@ describe("build pipeline", { concurrency: 4 }, () => {
     const result = await build("vite");
     assert.equal(result.deployment.status, "ready", `${result.deployment.errorReason}\n${result.log}`);
     assert.equal(result.deployment.errorReason, null);
-    assert.deepEqual(Object.keys(result.deployment.stageTimings).sort(), ["build", "clone", "install", "upload"]);
+    assert.deepEqual(Object.keys(result.deployment.stageTimings).sort(), ["activate", "build", "clone", "install", "upload"]);
     assert.ok(result.files.includes("index.html"));
     assert.ok(result.files.some((file) => /^assets\/.+\.js$/.test(file)));
     assert.match((await readFile(context, result.id, "index.html")).type ?? "", /^text\/html/);
@@ -48,6 +61,52 @@ describe("build pipeline", { concurrency: 4 }, () => {
     assert.equal(result.deployment.status, "ready", result.log);
     assert.deepEqual(result.files, ["css/site.css", "index.html"]);
     assert.equal(result.containers, "");
+  });
+
+  it("puts a finished site live and serves it", async () => {
+    const { id, log } = await build("html");
+    const { slug, activeDeploymentId } = await getProject(context.db, id);
+    assert.equal(activeDeploymentId, id);
+    assert.match(log, /\nLive$/);
+
+    const home = await visit(context, slug);
+    assert.equal(home.status, 200);
+    assert.match(home.headers["content-type"] ?? "", /^text\/html/);
+    assert.equal((await visit(context, id)).body, home.body, "also has an address of its own");
+    assert.equal((await visit(context, slug, "/", { "if-none-match": home.headers.etag })).status, 304);
+    const css = await visit(context, slug, "/css/site.css", { range: "bytes=0-3" });
+    assert.deepEqual([css.status, css.body.length], [206, 4]);
+
+    const accept = "text/html";
+    assert.equal((await visit(context, slug, "/some/route", { accept })).body, home.body, "client-side route");
+    assert.equal((await visit(context, slug, "/missing.js", { accept })).status, 404);
+    assert.equal((await visit(context, slug, "/%2e%2e/other/index.html", { accept })).status, 400);
+    assert.equal((await visit(context, "no-such-site")).status, 404);
+  });
+
+  it("only replaces the live site with a newer deployment of the production branch", async () => {
+    const { id: first } = await build("html");
+    const second = await redeploy(context.db, first);
+    const third = await redeploy(context.db, first);
+    const preview = await redeploy(context.db, first, "feature");
+    const live = async () => (await getProject(context.db, first)).activeDeploymentId;
+
+    await runDeployment(context, third);
+    assert.equal(await live(), third);
+    await runDeployment(context, second); // Finishes last, but is older
+    assert.equal((await inspect(context, second)).deployment.status, "ready");
+    assert.equal(await live(), third);
+    await runDeployment(context, preview);
+    assert.equal(await live(), third);
+    assert.equal((await visit(context, preview)).status, 200);
+  });
+
+  it("keeps the live site when the site server does not respond", async () => {
+    const { id: first } = await build("html");
+    const second = await redeploy(context.db, first);
+    await runDeployment({ ...context, sitesPort: 1 }, second);
+    assertFailedCleanly({ id: second, ...(await inspect(context, second)) }, /site server did not respond$/);
+    assert.equal((await visit(context, (await getProject(context.db, first)).slug)).status, 200);
   });
 
   it("reports a broken build", async () => {
@@ -121,6 +180,15 @@ it("cleans up after the worker is killed", async () => {
   await recover(restarted);
   await closeContext(restarted);
   assertFailedCleanly({ id, ...(await inspect(context, id)) }, /^The build worker stopped unexpectedly/);
+});
+
+it("keeps a site that went live just before the worker was killed", async () => {
+  const { id, files } = await build("html");
+  await context.db.update(deployments).set({ status: "deploying" }).where(eq(deployments.id, id));
+  await recover(context);
+  const after = await inspect(context, id);
+  assert.equal(after.deployment.status, "ready");
+  assert.deepEqual(after.files, files);
 });
 
 async function waitForBuild(id: string) {

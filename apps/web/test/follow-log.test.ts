@@ -34,6 +34,7 @@ function start() {
   const ends: string[] = [];
   stop = followLog("/log", {
     onLine: (line) => seen.push(line.seq),
+    onStatus: () => {},
     onEnd: (end) => ends.push(end.status),
     onConnection: () => {},
   });

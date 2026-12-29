@@ -10,6 +10,7 @@ const schema = z.object({
   WEB_PORT: port,
   API_PORT: port,
   WORKER_PORT: port,
+  SITES_PORT: port.default(4002),
   API_URL: z.url({ protocol: /^https?$/ }),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),

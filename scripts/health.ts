@@ -4,8 +4,8 @@ import type { HealthReport } from "@dropslop/services";
 
 /** Prints the health of every app. Returns true only if all of them pass. */
 export async function checkApps({ quiet = false } = {}) {
-  const env = loadEnv(["WEB_PORT", "API_PORT", "WORKER_PORT"]);
-  const apps = { web: env.WEB_PORT, api: env.API_PORT, worker: env.WORKER_PORT };
+  const env = loadEnv(["WEB_PORT", "API_PORT", "WORKER_PORT", "SITES_PORT"]);
+  const apps = { web: env.WEB_PORT, api: env.API_PORT, worker: env.WORKER_PORT, sites: env.SITES_PORT };
 
   const results = await Promise.all(
     Object.entries(apps).map(async ([name, port]) => {

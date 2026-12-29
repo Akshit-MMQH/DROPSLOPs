@@ -17,6 +17,7 @@ import { type PipelineContext, recover, runDeployment } from "./pipeline.ts";
 
 const env = loadEnv([
   "WORKER_PORT",
+  "SITES_PORT",
   "BUILD_TIMEOUT_SECONDS",
   "BUILD_CPUS",
   "BUILD_MEMORY_MB",
@@ -38,6 +39,7 @@ const context: PipelineContext = {
     diskMb: env.BUILD_DISK_MB,
     outputMb: env.MAX_OUTPUT_MB,
   },
+  sitesPort: env.SITES_PORT,
   // Build containers never receive these. This is a second line of defence.
   secrets: [env.DATABASE_URL, env.S3_SECRET_KEY],
   // Only one worker can hold the port, so no running worker on this machine shares this id.

@@ -1,7 +1,10 @@
+import { once } from "node:events";
+import { get, type IncomingHttpHeaders } from "node:http";
+import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { allKeys, loadEnv } from "@dropslop/config";
 import { buildLogs, createDb, type Db, deployments, projects, runMigrations, users } from "@dropslop/db";
-import { createRedis, createStorage, ensureBucket } from "@dropslop/services";
+import { createRedis, createSiteServer, createStorage, ensureBucket } from "@dropslop/services";
 import { GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { asc, eq } from "drizzle-orm";
 import { BUILDER_IMAGE, docker, type Limits } from "../src/container.ts";
@@ -25,6 +28,7 @@ export function createContext(workerId: string, overrides: Partial<Limits> = {})
     redis: createRedis(env.REDIS_URL),
     storage: { client: createStorage(env), bucket: BUCKET },
     limits: { ...limits, ...overrides },
+    sitesPort: 1, // Set by setUp
     workerId: `test-${workerId}`,
     cloneUrl: (repoUrl) => repoUrl,
   };
@@ -44,6 +48,12 @@ export async function setUp(context: PipelineContext) {
   await runMigrations(context.db);
   await ensureBucket(context.storage.client, BUCKET);
 
+  const { db, storage } = context;
+  const sites = createSiteServer({ db, storage: storage.client, bucket: BUCKET });
+  sites.listen(0, "127.0.0.1").unref();
+  await once(sites, "listening");
+  context.sitesPort = (sites.address() as AddressInfo).port;
+
   await tearDownRepos();
   const directory = fileURLToPath(new URL(".", import.meta.url));
   await docker([
@@ -57,6 +67,35 @@ export async function setUp(context: PipelineContext) {
 
 export async function tearDownRepos() {
   await docker(["rm", "--force", REPOS]).catch(() => {});
+}
+
+/** Requests a page from the site server. `name` is a project slug or a deployment id. */
+export function visit(context: PipelineContext, name: string, path = "/", headers = {}) {
+  return new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>((resolve, reject) => {
+    const options = { host: "127.0.0.1", port: context.sitesPort, path, headers: { host: `${name}.localhost`, ...headers } };
+    get(options, async (response) => {
+      let body = "";
+      for await (const chunk of response) body += chunk;
+      resolve({ status: response.statusCode!, headers: response.headers, body });
+    }).on("error", reject);
+  });
+}
+
+/** Queues another deployment of the same project and commit. */
+export async function redeploy(db: Db, id: string, branch = "main"): Promise<string> {
+  const [original] = await db.select().from(deployments).where(eq(deployments.id, id));
+  const { projectId, commitSha } = original!;
+  const [deployment] = await db.insert(deployments).values({ projectId, commitSha, branch }).returning();
+  return deployment!.id;
+}
+
+export async function getProject(db: Db, deploymentId: string) {
+  const [row] = await db
+    .select()
+    .from(projects)
+    .innerJoin(deployments, eq(deployments.projectId, projects.id))
+    .where(eq(deployments.id, deploymentId));
+  return row!.projects;
 }
 
 export async function createDeployment(db: Db, fixture: string): Promise<string> {

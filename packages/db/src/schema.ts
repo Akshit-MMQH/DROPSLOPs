@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   check,
   index,
   integer,
@@ -70,6 +71,10 @@ export const projects = pgTable(
     slug: text("slug").notNull().unique(),
     repoUrl: text("repo_url").notNull(),
     productionBranch: text("production_branch").notNull().default("main"),
+    /** The deployment that visitors of the project's address get. */
+    activeDeploymentId: uuid("active_deployment_id").references((): AnyPgColumn => deployments.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

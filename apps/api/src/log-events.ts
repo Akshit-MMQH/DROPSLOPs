@@ -16,6 +16,10 @@ function format(event: LogEvent): string {
   if (event.type === "line") {
     return `id: ${event.line.seq}\nevent: line\ndata: ${JSON.stringify(event.line)}\n\n`;
   }
+  if (event.type === "status") {
+    // The server's time lets the browser correct for a wrong clock when it draws a running stage.
+    return `event: status\ndata: ${JSON.stringify({ ...event.status, now: new Date() })}\n\n`;
+  }
   if (event.type === "idle") return "event: ping\ndata: {}\n\n";
   const { status, errorReason } = event;
   return `event: end\ndata: ${JSON.stringify({ status, errorReason })}\n\n`;
@@ -23,7 +27,7 @@ function format(event: LogEvent): string {
 
 export function logEventRoutes(app: FastifyInstance, { db, redis }: { db: Db; redis: Redis }) {
   /**
-   * Streams the log as Server-Sent Events: "line", "ping" when nothing happens, and a final "end".
+   * Streams the log as Server-Sent Events: "line", "status" when a stage starts or ends, "ping" when nothing happens, and a final "end".
    * Continues after Last-Event-ID, or after `?after=` for clients that cannot set the header.
    */
   app.get("/deployments/:id/logs/stream", async (request, reply) => {

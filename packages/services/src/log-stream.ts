@@ -23,9 +23,19 @@ export interface LogLine {
 
 export type LogEvent =
   | { type: "line"; line: LogLine }
+  /** The deployment has changed: a stage started or finished, or the build ended. */
+  | { type: "status"; status: DeploymentStatus }
   /** Nothing happened for a while. Lets the receiver tell a quiet build from a dead connection. */
   | { type: "idle" }
   | { type: "end"; status: string; errorReason: string | null };
+
+const statusColumns = {
+  status: deployments.status,
+  stageTimings: deployments.stageTimings,
+  errorReason: deployments.errorReason,
+  finishedAt: deployments.finishedAt,
+};
+export type DeploymentStatus = Pick<typeof deployments.$inferSelect, keyof typeof statusColumns>;
 
 export const logStreamKey = (deploymentId: string) => `dropslop:logs:${deploymentId}`;
 
@@ -101,6 +111,19 @@ export async function* followLog(options: {
   const { db, deploymentId, signal, idleMs = 5000 } = options;
   const key = logStreamKey(deploymentId);
   let last = options.after;
+  let stage: LogLine["stage"] | undefined;
+  let sentStatus = "";
+
+  const readStatus = async () => {
+    const [row] = await db.select(statusColumns).from(deployments).where(eq(deployments.id, deploymentId));
+    return row;
+  };
+  const isNew = (status: DeploymentStatus) => {
+    const json = JSON.stringify(status);
+    const changed = json !== sentStatus;
+    sentStatus = json;
+    return changed;
+  };
 
   // A blocking read occupies its connection, so each reader needs its own.
   const redis = options.redis.duplicate({ maxRetriesPerRequest: 1 });
@@ -112,15 +135,14 @@ export async function* followLog(options: {
     while (!signal.aborted) {
       // The status has to be read before the lines: all lines are saved before the final status
       // is, so if it is final here, the lines that follow are all there are.
-      const [deployment] = await db
-        .select({ status: deployments.status, errorReason: deployments.errorReason })
-        .from(deployments)
-        .where(eq(deployments.id, deploymentId));
+      const deployment = await readStatus();
+      if (deployment && isNew(deployment)) yield { type: "status", status: deployment };
 
       for (;;) {
         const lines = await readSavedLines(db, deploymentId, last);
         for (const line of lines) {
           last = line.seq;
+          stage = line.stage;
           yield { type: "line", line };
         }
         if (lines.length < PAGE_SIZE) break;
@@ -155,6 +177,13 @@ export async function* followLog(options: {
           if (entry === "end" || entry.seq !== last + 1) {
             await pause(200, signal);
             break live;
+          }
+          // Each stage saves its times before it logs anything, so its first line is the moment
+          // to pass them on.
+          if (entry.stage !== stage) {
+            stage = entry.stage;
+            const status = await readStatus();
+            if (status && isNew(status)) yield { type: "status", status };
           }
           last = entry.seq;
           yield { type: "line", line: entry };
