@@ -1,0 +1,129 @@
+{
+  "date": "2026-12-30T17:54:06.883Z",
+  "repository": "https://github.com/safdarjamal/vite-template-react",
+  "commit": "480dc9128ee90bf7c8c817e52ec063953243b240",
+  "runs": 10,
+  "unit": "seconds",
+  "percentiles": "linear interpolation between the closest runs",
+  "limits": {
+    "cpus": 2,
+    "memoryMb": 3072
+  },
+  "builder": "dropslop-builder",
+  "summary": {
+    "total": {
+      "cold": {
+        "median": 13.173,
+        "p95": 26.68,
+        "min": 10.534,
+        "max": 31.96
+      },
+      "cached": {
+        "median": 7.028,
+        "p95": 7.884,
+        "min": 6.573,
+        "max": 8.019
+      }
+    },
+    "install": {
+      "cold": {
+        "median": 9.065,
+        "p95": 22.259,
+        "min": 6.618,
+        "max": 27.453
+      },
+      "cached": {
+        "median": 3.119,
+        "p95": 3.437,
+        "min": 2.875,
+        "max": 3.56
+      }
+    }
+  },
+  "measurements": {
+    "cold": [
+      {
+        "total": 17.855,
+        "install": 13.111
+      },
+      {
+        "total": 10.534,
+        "install": 6.618
+      },
+      {
+        "total": 10.654,
+        "install": 6.737
+      },
+      {
+        "total": 10.877,
+        "install": 7.123
+      },
+      {
+        "total": 11.833,
+        "install": 7.473
+      },
+      {
+        "total": 31.96,
+        "install": 27.453
+      },
+      {
+        "total": 12.167,
+        "install": 8.217
+      },
+      {
+        "total": 14.179,
+        "install": 10.372
+      },
+      {
+        "total": 14.514,
+        "install": 9.912
+      },
+      {
+        "total": 20.227,
+        "install": 15.911
+      }
+    ],
+    "cached": [
+      {
+        "total": 7.02,
+        "install": 3.072
+      },
+      {
+        "total": 6.803,
+        "install": 3.038
+      },
+      {
+        "total": 6.573,
+        "install": 2.875
+      },
+      {
+        "total": 7.018,
+        "install": 3.201
+      },
+      {
+        "total": 7.377,
+        "install": 3.085
+      },
+      {
+        "total": 8.019,
+        "install": 3.56
+      },
+      {
+        "total": 7.036,
+        "install": 3.152
+      },
+      {
+        "total": 6.802,
+        "install": 2.972
+      },
+      {
+        "total": 7.718,
+        "install": 3.17
+      },
+      {
+        "total": 7.624,
+        "install": 3.286
+      }
+    ]
+  }
+}

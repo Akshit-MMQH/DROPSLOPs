@@ -1,0 +1,129 @@
+{
+  "date": "2026-12-30T17:49:47.499Z",
+  "repository": "https://github.com/xyflow/vite-react-flow-template",
+  "commit": "e3a1d0cc0b41d8260fb60ae68ce873c96e342067",
+  "runs": 10,
+  "unit": "seconds",
+  "percentiles": "linear interpolation between the closest runs",
+  "limits": {
+    "cpus": 2,
+    "memoryMb": 3072
+  },
+  "builder": "dropslop-builder",
+  "summary": {
+    "total": {
+      "cold": {
+        "median": 27.935,
+        "p95": 70.217,
+        "min": 22.978,
+        "max": 83.835
+      },
+      "cached": {
+        "median": 11.858,
+        "p95": 17.89,
+        "min": 10.829,
+        "max": 21.153
+      }
+    },
+    "install": {
+      "cold": {
+        "median": 21.468,
+        "p95": 63.738,
+        "min": 17.142,
+        "max": 76.865
+      },
+      "cached": {
+        "median": 5.56,
+        "p95": 6.937,
+        "min": 5.011,
+        "max": 7.353
+      }
+    }
+  },
+  "measurements": {
+    "cold": [
+      {
+        "total": 26.89,
+        "install": 20.186
+      },
+      {
+        "total": 24.115,
+        "install": 18.36
+      },
+      {
+        "total": 83.835,
+        "install": 76.865
+      },
+      {
+        "total": 24.788,
+        "install": 18.279
+      },
+      {
+        "total": 28.783,
+        "install": 22.75
+      },
+      {
+        "total": 22.978,
+        "install": 17.142
+      },
+      {
+        "total": 27.087,
+        "install": 19.888
+      },
+      {
+        "total": 53.573,
+        "install": 47.694
+      },
+      {
+        "total": 33.079,
+        "install": 27.094
+      },
+      {
+        "total": 41.537,
+        "install": 35.56
+      }
+    ],
+    "cached": [
+      {
+        "total": 10.829,
+        "install": 5.175
+      },
+      {
+        "total": 10.857,
+        "install": 5.163
+      },
+      {
+        "total": 12.193,
+        "install": 6.015
+      },
+      {
+        "total": 11.542,
+        "install": 5.547
+      },
+      {
+        "total": 13.901,
+        "install": 7.353
+      },
+      {
+        "total": 11.407,
+        "install": 5.523
+      },
+      {
+        "total": 21.153,
+        "install": 6.428
+      },
+      {
+        "total": 10.848,
+        "install": 5.011
+      },
+      {
+        "total": 12.173,
+        "install": 5.572
+      },
+      {
+        "total": 12.839,
+        "install": 6.321
+      }
+    ]
+  }
+}

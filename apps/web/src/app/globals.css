@@ -458,6 +458,10 @@ kbd {
   grid-template-columns: 1fr 1.6fr auto;
   margin: 1.5rem 0 0.75rem;
 }
+.variables .new button {
+  align-self: end;
+  justify-content: center;
+}
 .variables .new input,
 .variables .new textarea {
   display: block;
