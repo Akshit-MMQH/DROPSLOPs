@@ -1,6 +1,7 @@
 "use client";
 
 import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import type { CacheReport } from "@dropslop/db";
 import {
   classify,
   durationOf,
@@ -24,6 +25,7 @@ const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
 export function Timeline(props: {
   trace: Trace | null;
   previous: Trace | null;
+  cache: CacheReport | null;
   at: number;
   active: boolean;
   failed: boolean;
@@ -33,12 +35,18 @@ export function Timeline(props: {
   /** Absent while there is nothing to replay. */
   onScrub?: (at: number) => void;
 }) {
-  const { trace, previous, at, active, failed, replaying, selected, onSelect, onScrub } = props;
+  const { trace, previous, cache, at, active, failed, replaying, selected, onSelect, onScrub } = props;
   const [ruler, width] = useWidth();
 
   const total = trace?.total ?? at;
+  const install = trace?.segments.find((segment) => segment.stage === "install");
+  const uncached =
+    cache?.status === "hit" && cache.savedMs > 0 && install && install.end !== null
+      ? { start: install.start, elapsed: install.end - install.start, seconds: cache.coldInstallMs / 1000 }
+      : null;
   // The scale is only as long as it has to be, and stretches smoothly once a build outgrows it.
-  const domain = Math.max((replaying || !active ? total : at) * 1.04, (previous?.total ?? 0) * 1.04, 5);
+  const withoutCache = uncached ? uncached.start + uncached.seconds : 0;
+  const domain = Math.max(Math.max(replaying || !active ? total : at, previous?.total ?? 0, withoutCache) * 1.04, 5);
   const segments = trace ? visibleSegments(trace, at) : [];
   // In a replay, the previous deployment runs along from the same starting line.
   const ghost = previous ? visibleSegments(previous, replaying ? at : Number.POSITIVE_INFINITY) : [];
@@ -89,6 +97,20 @@ export function Timeline(props: {
           {!trace && <p className="track-note">Waiting for the build worker. It builds one deployment at a time.</p>}
         </div>
 
+        {uncached && uncached.start + uncached.elapsed <= at && (
+          <div className="track uncached" aria-hidden="true">
+            <span
+              className="segment"
+              style={{
+                left: percent(uncached.start, domain),
+                width: percent(uncached.seconds, domain),
+              }}
+            >
+              <span className="label">Install without cache {formatDuration(uncached.seconds)}</span>
+            </span>
+          </div>
+        )}
+
         {previous && (
           <div className="track ghost" aria-hidden="true">
             {ghost
@@ -132,6 +154,7 @@ export function Timeline(props: {
 function Readouts({
   trace,
   previous,
+  cache,
   at,
   active,
   failed,
@@ -177,6 +200,7 @@ function Readouts({
               <span className="name">{LABELS[stage]}</span>
               <span className={segment ? "value" : "value none"}>{value}</span>
               {change !== null && <span className={`change ${classify(change)}`}>{formatChange(change)}</span>}
+              {stage === "install" && segment && cache && <span className="cache">{describeCache(cache)}</span>}
               {change === null && before !== null && <span className="change">was {formatDuration(before)}</span>}
             </button>
           </li>
@@ -184,6 +208,12 @@ function Readouts({
       })}
     </ol>
   );
+}
+
+function describeCache(cache: CacheReport): string {
+  if (cache.status === "miss") return "Cache miss";
+  if (cache.status === "off") return "Not cached: no lockfile";
+  return cache.savedMs > 0 ? `Cache hit, saved ${formatDuration(cache.savedMs / 1000)}` : "Cache hit, no time saved";
 }
 
 function useWidth() {

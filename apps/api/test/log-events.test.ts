@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { loadEnv } from "@dropslop/config";
-import { createDb, type Db, deployments, projects, runMigrations, users } from "@dropslop/db";
+import { type Db, deployments, projects, users } from "@dropslop/db";
 import {
   BuildLog,
   createRedis,
@@ -17,9 +17,9 @@ import {
 import { eq } from "drizzle-orm";
 import Fastify from "fastify";
 import { logEventRoutes } from "../src/log-events.ts";
+import { createTestDb } from "./database.ts";
 
-const DATABASE = "dropslop_test_api";
-const env = loadEnv(["DATABASE_URL", "REDIS_URL"]);
+const env = loadEnv(["REDIS_URL"]);
 const redis = createRedis(env.REDIS_URL);
 const app = Fastify({ forceCloseConnections: true });
 const created: string[] = [];
@@ -27,14 +27,7 @@ let db: Db;
 let port: number;
 
 before(async () => {
-  const admin = createDb(env.DATABASE_URL);
-  await admin.$client.query(`drop database if exists ${DATABASE} with (force)`);
-  await admin.$client.query(`create database ${DATABASE}`);
-  await admin.$client.end();
-  const url = new URL(env.DATABASE_URL);
-  url.pathname = DATABASE;
-  db = createDb(url.href);
-  await runMigrations(db);
+  db = await createTestDb("dropslop_test_api");
   logEventRoutes(app, { db, redis });
   await app.listen({ host: "127.0.0.1", port: 0 });
   port = (app.server.address() as AddressInfo).port;

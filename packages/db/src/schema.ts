@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigint,
   check,
   index,
   integer,
@@ -47,6 +48,21 @@ export type DeploymentStage = (typeof deploymentStage.enumValues)[number];
 export type StageTimings = Partial<
   Record<DeploymentStage, { startedAt: string; finishedAt?: string }>
 >;
+
+/** What the dependency cache did for one deployment. All times were measured, in milliseconds. */
+export type CacheReport =
+  | {
+      status: "hit";
+      bytes: number;
+      restoreMs: number;
+      installMs: number;
+      /** How long the install took that filled this cache. */
+      coldInstallMs: number;
+      savedMs: number;
+    }
+  | { status: "miss"; installMs?: number; saveMs?: number; bytes?: number }
+  /** There is no lockfile, so nothing could be cached. */
+  | { status: "off" };
 
 export const users = pgTable(
   "users",
@@ -97,6 +113,8 @@ export const deployments = pgTable(
     status: deploymentStatus("status").notNull().default("queued"),
     stageTimings: jsonb("stage_timings").$type<StageTimings>().notNull().default({}),
     errorReason: text("error_reason"),
+    /** Null if nothing was installed, or for deployments from before there was a cache. */
+    cache: jsonb("cache").$type<CacheReport>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     finishedAt: timestamptz("finished_at"),
@@ -125,6 +143,45 @@ export const buildLogs = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.deploymentId, t.seq] })],
+);
+
+/** Values are encrypted by the API and only ever decrypted by the build worker. */
+export const environmentVariables = pgTable(
+  "environment_variables",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    encryptedValue: text("encrypted_value").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.name] }),
+    check("environment_variables_name_format", sql`${t.name} ~ '^[A-Za-z_][A-Za-z0-9_]{0,127}$'`),
+  ],
+);
+
+/** Downloaded packages, stored at cache/{projectId}/{key}.tar. */
+export const dependencyCaches = pgTable(
+  "dependency_caches",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** A hash of the three columns below. */
+    key: text("key").notNull(),
+    packageManager: text("package_manager").notNull(),
+    nodeVersion: text("node_version").notNull(),
+    lockfileHash: text("lockfile_hash").notNull(),
+    bytes: bigint("bytes", { mode: "number" }).notNull(),
+    /** How long the install took without a cache. Later deployments compare with it. */
+    installMs: integer("install_ms").notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamptz("last_used_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.key] })],
 );
 
 export const domains = pgTable(

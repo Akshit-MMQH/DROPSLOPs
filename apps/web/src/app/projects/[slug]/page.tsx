@@ -8,6 +8,7 @@ import { DeployButton } from "../../../components/deploy-button";
 import { extentOf, MiniTrack } from "../../../components/mini-track";
 import { Status } from "../../../components/status";
 import { TimeAgo } from "../../../components/time-ago";
+import { Variables } from "../../../components/variables";
 import { isActive } from "../../../timeline";
 import type { ProjectDetail } from "../../../types";
 
@@ -25,7 +26,7 @@ export default async function ProjectPage({ params }: Props) {
   if (!project) notFound();
 
   const now = Date.now();
-  const { name, repoUrl, productionBranch, url, deployments } = project;
+  const { name, repoUrl, productionBranch, url, deployments, variables } = project;
   const scale = Math.max(...deployments.map((deployment) => extentOf(deployment, now)), 1);
   return (
     <>
@@ -76,6 +77,8 @@ export default async function ProjectPage({ params }: Props) {
           <p className="note">All bars share one time scale, so a longer bar is a slower deployment.</p>
         </>
       )}
+
+      <Variables slug={project.slug} variables={variables} />
     </>
   );
 }

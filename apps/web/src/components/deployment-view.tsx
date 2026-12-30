@@ -211,6 +211,7 @@ export function DeploymentView({ initial }: { initial: DeploymentDetail }) {
       <Timeline
         trace={trace}
         previous={previous}
+        cache={deployment.cache}
         at={at}
         active={active}
         failed={failed}
@@ -230,6 +231,13 @@ export function DeploymentView({ initial }: { initial: DeploymentDetail }) {
       <div className="actions">
         <p className="comparison">
           <Comparison deployment={deployment} difference={difference} />
+          {deployment.cache?.status === "hit" && deployment.cache.savedMs > 0 && (
+            <>
+              {" "}
+              The cache saved {formatDuration(deployment.cache.savedMs / 1000)}, measured against the install
+              that filled it.
+            </>
+          )}
         </p>
         <div className="buttons">
           {total !== null && (

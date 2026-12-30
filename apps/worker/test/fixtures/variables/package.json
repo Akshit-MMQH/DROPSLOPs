@@ -1,0 +1,1 @@
+{ "name": "variables-fixture", "private": true, "type": "module", "scripts": { "postinstall": "node -e \"if (!process.env.API_TOKEN) process.exit(1)\"", "build": "node build.mjs" } }

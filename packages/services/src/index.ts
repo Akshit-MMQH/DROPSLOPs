@@ -16,6 +16,7 @@ export * from "./log-stream.ts";
 export * from "./queue.ts";
 export * from "./redact.ts";
 export * from "./site-server.ts";
+export * from "./vault.ts";
 
 export const serviceKeys = [
   "DATABASE_URL",

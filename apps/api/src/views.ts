@@ -1,6 +1,6 @@
 // The shapes the dashboard gets. Everything in them is recorded data; nothing is estimated.
-import { type Db, deployments, projects, type StageTimings } from "@dropslop/db";
-import { and, desc, eq, lt } from "drizzle-orm";
+import { type CacheReport, type Db, deployments, environmentVariables, projects, type StageTimings } from "@dropslop/db";
+import { and, asc, desc, eq, lt } from "drizzle-orm";
 
 type Deployment = typeof deployments.$inferSelect;
 type Project = typeof projects.$inferSelect;
@@ -14,6 +14,7 @@ export interface DeploymentSummary {
   commitSha: string;
   stageTimings: StageTimings;
   errorReason: string | null;
+  cache: CacheReport | null;
   createdAt: Date;
   finishedAt: Date | null;
   /** Whether visitors of the project's address get this deployment. */
@@ -38,6 +39,8 @@ export interface ProjectListItem extends ProjectSummary {
 export interface ProjectDetail extends ProjectSummary {
   /** Newest first. */
   deployments: DeploymentSummary[];
+  /** Names only. Values cannot be read back. */
+  variables: { name: string; updatedAt: Date }[];
 }
 
 export interface DeploymentDetail extends DeploymentSummary {
@@ -55,10 +58,10 @@ export function createViews(db: Db, sitesPort: number) {
   }
 
   function summarize(deployment: Deployment, project: Project): DeploymentSummary {
-    const { id, status, branch, commitSha, stageTimings, errorReason, createdAt, finishedAt } = deployment;
+    const { id, status, branch, commitSha, stageTimings, errorReason, cache, createdAt, finishedAt } = deployment;
     const isLive = project.activeDeploymentId === id;
     const url = status !== "ready" ? null : siteUrl(isLive ? project.slug : id);
-    return { id, status, branch, commitSha, stageTimings, errorReason, createdAt, finishedAt, isLive, url };
+    return { id, status, branch, commitSha, stageTimings, errorReason, cache, createdAt, finishedAt, isLive, url };
   }
 
   return {
@@ -87,15 +90,23 @@ export function createViews(db: Db, sitesPort: number) {
     async project(slug: string): Promise<ProjectDetail | null> {
       const [project] = await db.select().from(projects).where(eq(projects.slug, slug));
       if (!project) return null;
-      const recent = await db
-        .select()
-        .from(deployments)
-        .where(eq(deployments.projectId, project.id))
-        .orderBy(desc(deployments.createdAt))
-        .limit(RECENT);
+      const [recent, variables] = await Promise.all([
+        db
+          .select()
+          .from(deployments)
+          .where(eq(deployments.projectId, project.id))
+          .orderBy(desc(deployments.createdAt))
+          .limit(RECENT),
+        db
+          .select({ name: environmentVariables.name, updatedAt: environmentVariables.updatedAt })
+          .from(environmentVariables)
+          .where(eq(environmentVariables.projectId, project.id))
+          .orderBy(asc(environmentVariables.name)),
+      ]);
       return {
         ...summarizeProject(project),
         deployments: recent.map((deployment) => summarize(deployment, project)),
+        variables,
       };
     },
 

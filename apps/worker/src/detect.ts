@@ -4,11 +4,20 @@ import { BuildError } from "./errors.ts";
 export interface BuildPlan {
   /** Null when there is nothing to install or build. */
   packageManager: "npm" | "pnpm" | "yarn" | null;
+  /** For example "pnpm@10", or exactly what package.json declares. */
+  packageManagerVersion: string;
+  lockfile: string | null;
   install: string[];
   build: string[];
 }
 
-const STATIC_PLAN: BuildPlan = { packageManager: null, install: [], build: [] };
+const STATIC_PLAN: BuildPlan = {
+  packageManager: null,
+  packageManagerVersion: "",
+  lockfile: null,
+  install: [],
+  build: [],
+};
 
 /** Decides how to build a site from its top-level files. */
 export function planBuild(files: {
@@ -27,9 +36,13 @@ export function planBuild(files: {
   }
   if (typeof manifest?.scripts?.build !== "string") return STATIC_PLAN;
 
+  // Use what the cache has without asking the registry about it again. Does nothing without a cache.
+  const offline = "--prefer-offline";
   const has = (name: string) => files.names.includes(name);
   const declared =
     typeof manifest.packageManager === "string" ? manifest.packageManager.split("@")[0] : undefined;
+
+  const exactly = declared ? String(manifest.packageManager) : undefined;
 
   if (declared === "pnpm" || (!declared && has("pnpm-lock.yaml"))) {
     // Without a declared version, use one that can read the lockfile.
@@ -38,7 +51,9 @@ export function planBuild(files: {
     const frozen = has("pnpm-lock.yaml") ? "--frozen-lockfile" : "--no-frozen-lockfile";
     return {
       packageManager: "pnpm",
-      install: [...pnpm, "install", frozen],
+      packageManagerVersion: exactly ?? pnpm[1]!,
+      lockfile: has("pnpm-lock.yaml") ? "pnpm-lock.yaml" : null,
+      install: [...pnpm, "install", frozen, offline],
       build: [...pnpm, "run", "build"],
     };
   }
@@ -51,7 +66,9 @@ export function planBuild(files: {
     const frozen = has("yarn.lock") ? [modern ? "--immutable" : "--frozen-lockfile"] : [];
     return {
       packageManager: "yarn",
-      install: [...yarn, "install", ...frozen],
+      packageManagerVersion: exactly ?? yarn[1]!,
+      lockfile: has("yarn.lock") ? "yarn.lock" : null,
+      install: [...yarn, "install", ...frozen, ...(modern ? [] : [offline])],
       build: [...yarn, "run", "build"],
     };
   }
@@ -61,9 +78,13 @@ export function planBuild(files: {
   if (!declared && !has("package-lock.json") && (has("bun.lock") || has("bun.lockb"))) {
     throw new BuildError("Bun is not supported yet. Use npm, pnpm or yarn.");
   }
+  // In the order npm looks for them.
+  const lockfile = ["npm-shrinkwrap.json", "package-lock.json"].find(has) ?? null;
   return {
     packageManager: "npm",
-    install: ["npm", has("package-lock.json") || has("npm-shrinkwrap.json") ? "ci" : "install"],
+    packageManagerVersion: "npm", // Comes with Node, so the Node version covers it
+    lockfile,
+    install: ["npm", lockfile ? "ci" : "install", offline],
     build: ["npm", "run", "build"],
   };
 }

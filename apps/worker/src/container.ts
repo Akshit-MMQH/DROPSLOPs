@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import type { Readable } from "node:stream";
+import type { Readable, Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 export const BUILDER_IMAGE = "dropslop-builder";
 const NETWORK = "dropslop-builds";
@@ -14,17 +15,34 @@ export interface Limits {
   memoryMb: number;
   diskMb: number;
   outputMb: number;
+  cacheMb: number;
 }
+
+/**
+ * Runs a command with extra environment variables, which it reads from its input. As arguments of
+ * `docker exec` they would show up in this machine's process list.
+ */
+const WITH_VARIABLES = `
+  const chunks = [];
+  process.stdin.on("data", (chunk) => chunks.push(chunk)).on("end", () => {
+    const [command, ...args] = process.argv.slice(1);
+    const env = { ...process.env, ...JSON.parse(Buffer.concat(chunks)) };
+    const child = require("node:child_process").spawn(command, args, { env, stdio: ["ignore", "inherit", "inherit"] });
+    child.on("error", (error) => { console.error(error.message); process.exit(127); });
+    child.on("exit", (code) => process.exit(code ?? 1));
+  });`;
 
 interface ExecOptions {
   cwd?: string;
   signal?: AbortSignal;
+  /** Environment variables for this command only. */
+  variables?: Record<string, string>;
   /** Called with raw chunks. Await-free, so callers must keep up or drop data. */
   onOutput?: (stream: "stdout" | "stderr", chunk: Buffer) => void;
 }
 
-function startDocker(args: string[], signal?: AbortSignal): ChildProcess {
-  return spawn("docker", args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, signal });
+function startDocker(args: string[], signal?: AbortSignal, input: "ignore" | "pipe" = "ignore"): ChildProcess {
+  return spawn("docker", args, { stdio: [input, "pipe", "pipe"], windowsHide: true, signal });
 }
 
 function waitForExit(child: ChildProcess): Promise<number> {
@@ -123,14 +141,34 @@ export class BuildContainer {
 
   /** Runs a command in the container and returns its exit code. */
   async exec(command: string[], options: ExecOptions = {}): Promise<number> {
-    const child = this.spawn(command, options);
+    const { variables = {} } = options;
+    const hasVariables = Object.keys(variables).length > 0;
+    const child = hasVariables
+      ? this.spawn(["node", "-e", WITH_VARIABLES, ...command], options, "pipe")
+      : this.spawn(command, options);
+    child.stdin?.on("error", () => {}); // The command is already gone. Its exit code tells why.
+    child.stdin?.end(JSON.stringify(variables));
     child.stdout?.on("data", (chunk) => options.onOutput?.("stdout", chunk));
     child.stderr?.on("data", (chunk) => options.onOutput?.("stderr", chunk));
     return waitForExit(child);
   }
 
-  /** Runs a short command and returns at most 1 MB of its output, or null if it fails. */
-  async read(command: string[], options: ExecOptions = {}): Promise<string | null> {
+  /** Runs a command that reads the given data, and returns its exit code. */
+  async write(command: string[], input: Readable, options: ExecOptions = {}): Promise<number> {
+    const child = this.spawn(command, options, "pipe");
+    child.stdout?.resume();
+    child.stderr?.resume();
+    const exit = waitForExit(child);
+    exit.catch(() => {}); // Handled below. An abort could reject it before that.
+    await pipeline(input, child.stdin as Writable);
+    return exit;
+  }
+
+  /**
+   * Runs a short command and returns at most 1 MB of its output. Null if it fails, unless `partial`
+   * says that some output is better than none.
+   */
+  async read(command: string[], options: ExecOptions & { partial?: boolean } = {}): Promise<string | null> {
     const chunks: Buffer[] = [];
     let size = 0;
     const code = await this.exec(command, {
@@ -140,7 +178,7 @@ export class BuildContainer {
         if (stream === "stdout" && size <= 1_000_000) chunks.push(chunk);
       },
     });
-    return code === 0 ? Buffer.concat(chunks).toString("utf8") : null;
+    return code === 0 || options.partial ? Buffer.concat(chunks).toString("utf8") : null;
   }
 
   /** Runs a command and hands over its output as a stream. */
@@ -168,8 +206,13 @@ export class BuildContainer {
     await removeContainers([this.name]);
   }
 
-  private spawn(command: string[], { cwd = "/workspace", signal }: ExecOptions): ChildProcess {
-    return startDocker(["exec", `--workdir=${cwd}`, this.name, ...command], signal);
+  private spawn(
+    command: string[],
+    { cwd = "/workspace", signal }: ExecOptions,
+    input: "ignore" | "pipe" = "ignore",
+  ): ChildProcess {
+    const interactive = input === "pipe" ? ["--interactive"] : [];
+    return startDocker(["exec", ...interactive, `--workdir=${cwd}`, this.name, ...command], signal, input);
   }
 }
 

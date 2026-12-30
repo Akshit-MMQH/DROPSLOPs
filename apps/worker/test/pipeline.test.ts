@@ -4,7 +4,8 @@ import { once } from "node:events";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { deployments } from "@dropslop/db";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { dependencyCaches, deployments, environmentVariables } from "@dropslop/db";
 import { eq } from "drizzle-orm";
 import { uploadFile } from "../src/storage.ts";
 import { recover, runDeployment } from "../src/pipeline.ts";
@@ -16,6 +17,7 @@ import {
   inspect,
   readFile,
   redeploy,
+  saveVariables,
   setUp,
   tearDownRepos,
   visit,
@@ -61,6 +63,72 @@ describe("build pipeline", { concurrency: 4 }, () => {
     assert.equal(result.deployment.status, "ready", result.log);
     assert.deepEqual(result.files, ["css/site.css", "index.html"]);
     assert.equal(result.containers, "");
+  });
+
+  it("installs from a cache that belongs to one project", async () => {
+    const first = await build("vite");
+    const cold = first.deployment.cache;
+    assert.ok(cold?.status === "miss" && cold.bytes! > 1_000_000, JSON.stringify(cold));
+    const { id: projectId } = await getProject(context.db, first.id);
+    const entries = () => context.db.select().from(dependencyCaches).where(eq(dependencyCaches.projectId, projectId));
+    const [entry] = await entries();
+    assert.match(entry!.nodeVersion, /^v22\./);
+    assert.equal(entry!.installMs, cold.installMs);
+
+    const again = await redeploy(context.db, first.id);
+    await runDeployment(context, again);
+    const second = await inspect(context, again);
+    assert.equal(second.deployment.status, "ready", second.log);
+    const warm = second.deployment.cache;
+    assert.ok(warm?.status === "hit", second.log);
+    assert.equal(warm.coldInstallMs, cold.installMs);
+    assert.equal(warm.savedMs, cold.installMs! - warm.restoreMs - warm.installMs);
+    assert.deepEqual(second.files, first.files);
+
+    // A damaged cache costs time, but does not break the deployment.
+    const { client, bucket } = context.storage;
+    const Key = `cache/${projectId}/${entry!.key}.tar`;
+    await client.send(new PutObjectCommand({ Bucket: bucket, Key, Body: "not a tar file" }));
+    const damaged = await redeploy(context.db, first.id);
+    await runDeployment(context, damaged);
+    const third = await inspect(context, damaged);
+    assert.equal(third.deployment.status, "ready", third.log);
+    assert.equal(third.deployment.cache?.status, "miss");
+    assert.equal((await entries()).length, 1, "replaced by a good one");
+
+    // The same lockfile in another project
+    assert.equal((await build("vite")).deployment.cache?.status, "miss");
+  });
+
+  it("gives variables to the build, keeps them out of the log and warns when they become public", async () => {
+    const id = await createDeployment(context.db, "variables");
+    const values = {
+      API_TOKEN: "s3cret-token-value",
+      VITE_ADDRESS: "https://api.example.com",
+      MULTILINE: "first-line-of-it\nsecond-line-of-it",
+    };
+    await saveVariables(context, id, values);
+    const rows = JSON.stringify(await context.db.select().from(environmentVariables));
+    for (const value of Object.values(values)) assert.ok(!rows.includes(value), "encrypted in the database");
+
+    await runDeployment(context, id);
+    const { deployment, log } = await inspect(context, id);
+    assert.equal(deployment.status, "ready", log);
+    assert.equal(deployment.cache?.status, "off");
+    assert.match((await readFile(context, id, "index.html")).text, /https:\/\/api\.example\.com/);
+    assert.match(log, /^token=\[REDACTED\]$/m);
+    assert.match(log, /^lines=2$/m);
+    assert.match(log, /^Warning: the value of VITE_ADDRESS is in index\.html/m);
+    assert.ok(!log.includes("value of API_TOKEN"));
+    for (const value of Object.values(values)) assert.ok(!log.includes(value));
+  });
+
+  it("does not build when the variables cannot be decrypted", async () => {
+    const id = await createDeployment(context.db, "html");
+    await saveVariables(context, id, { TOKEN: "x" });
+    await context.db.update(environmentVariables).set({ name: "RENAMED" }).where(eq(environmentVariables.name, "TOKEN"));
+    await runDeployment(context, id);
+    assertFailedCleanly({ id, ...(await inspect(context, id)) }, /could not be decrypted/);
   });
 
   it("puts a finished site live and serves it", async () => {

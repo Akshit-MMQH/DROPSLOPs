@@ -412,6 +412,82 @@ kbd {
   padding-inline: 1.5rem;
 }
 
+/* Environment variables */
+.variables {
+  margin-top: 3.5rem;
+  max-width: 60rem;
+}
+.variables .lead {
+  margin: 0.25rem 0 1rem;
+}
+.variables h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0;
+}
+.warning {
+  border-left: 3px solid var(--accent);
+  margin-bottom: 1.25rem;
+  padding: 0.1rem 0 0.1rem 1rem;
+}
+.warning p {
+  max-width: 70ch;
+}
+.variables .none {
+  border-block: 1px solid var(--line);
+  color: var(--dim);
+  padding: 0.85rem 0;
+}
+.variables .rows li {
+  grid-template-columns: minmax(10rem, 1fr) auto auto;
+}
+.variables .rows li:hover {
+  background: none;
+  box-shadow: none;
+}
+.variables .saved {
+  color: var(--dim);
+}
+.variables .who .public {
+  color: var(--accent);
+}
+.variables .new {
+  align-items: end;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: 1fr 1.6fr auto;
+  margin: 1.5rem 0 0.75rem;
+}
+.variables .new input,
+.variables .new textarea {
+  display: block;
+  margin: 0;
+  width: 100%;
+}
+textarea {
+  background: none;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  color: inherit;
+  field-sizing: content;
+  font: 0.95rem var(--mono);
+  max-height: 16rem;
+  min-height: 3rem;
+  padding: 0.75rem 0.9rem;
+  resize: vertical;
+}
+.new label {
+  display: block;
+}
+.hint {
+  margin-bottom: 0.75rem;
+  max-width: 70ch;
+}
+button.danger {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
 /* Deployment */
 .deployment .heading {
   margin-bottom: 1rem;
@@ -551,6 +627,25 @@ kbd {
 }
 .ghost .segment .label {
   padding: 0.05rem 0.5rem;
+}
+.uncached {
+  height: 1.6rem;
+  margin-top: 0.4rem;
+}
+.uncached .segment,
+.uncached .segment:hover {
+  background: none !important;
+  border: 1px dashed var(--edge);
+  box-shadow: none;
+  color: var(--text);
+  font-size: 0.88rem;
+}
+.uncached .segment .label {
+  padding: 0.05rem 0.5rem;
+}
+.readouts .cache {
+  font-size: 0.93rem;
+  grid-column: 1 / -1;
 }
 .playhead {
   background: var(--text);
@@ -785,6 +880,13 @@ kbd {
   .rows li {
     gap: 0.5rem 1rem;
     grid-template-columns: 1fr auto;
+  }
+  .variables .rows li,
+  .variables .new {
+    grid-template-columns: 1fr;
+  }
+  .readouts .cache {
+    grid-column: 1 / -1;
   }
   .rows .state {
     align-items: end;

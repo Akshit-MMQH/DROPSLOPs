@@ -3,8 +3,15 @@ import { get, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { allKeys, loadEnv } from "@dropslop/config";
-import { buildLogs, createDb, type Db, deployments, projects, runMigrations, users } from "@dropslop/db";
-import { createRedis, createSiteServer, createStorage, ensureBucket } from "@dropslop/services";
+import { buildLogs, createDb, type Db, deployments, environmentVariables, projects, runMigrations, users } from "@dropslop/db";
+import {
+  createRedis,
+  createSiteServer,
+  createStorage,
+  createVault,
+  ensureBucket,
+  variableContext,
+} from "@dropslop/services";
 import { GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { asc, eq } from "drizzle-orm";
 import { BUILDER_IMAGE, docker, type Limits } from "../src/container.ts";
@@ -16,7 +23,7 @@ const DATABASE = "dropslop_test";
 const BUCKET = "artifacts-test";
 const REPOS = "dropslop-test-repos";
 
-export const limits: Limits = { timeoutSeconds: 240, cpus: 2, memoryMb: 1024, diskMb: 512, outputMb: 10 };
+export const limits: Limits = { timeoutSeconds: 240, cpus: 2, memoryMb: 1024, diskMb: 512, outputMb: 10, cacheMb: 100 };
 
 /** The context for one test. Each gets its own worker id, because tests run at the same time. */
 export function createContext(workerId: string, overrides: Partial<Limits> = {}): PipelineContext {
@@ -28,6 +35,7 @@ export function createContext(workerId: string, overrides: Partial<Limits> = {})
     redis: createRedis(env.REDIS_URL),
     storage: { client: createStorage(env), bucket: BUCKET },
     limits: { ...limits, ...overrides },
+    vault: createVault(env.ENCRYPTION_KEY),
     sitesPort: 1, // Set by setUp
     workerId: `test-${workerId}`,
     cloneUrl: (repoUrl) => repoUrl,
@@ -111,6 +119,17 @@ export async function createDeployment(db: Db, fixture: string): Promise<string>
     .values({ projectId: project!.id, commitSha, branch: "main" })
     .returning();
   return deployment!.id;
+}
+
+export async function saveVariables({ db, vault }: PipelineContext, id: string, values: Record<string, string>) {
+  const { id: projectId } = await getProject(db, id);
+  await db.insert(environmentVariables).values(
+    Object.entries(values).map(([name, value]) => ({
+      projectId,
+      name,
+      encryptedValue: vault.encrypt(value, variableContext(projectId, name)),
+    })),
+  );
 }
 
 /** Everything a test may want to check about a finished deployment. */

@@ -1,11 +1,12 @@
 import { loadEnv } from "@dropslop/config";
-import { connectServices, createBuildQueue, serviceKeys } from "@dropslop/services";
+import { connectServices, createBuildQueue, createVault, serviceKeys } from "@dropslop/services";
 import Fastify from "fastify";
 import { deploymentRoutes } from "./deployments.ts";
 import { logEventRoutes } from "./log-events.ts";
+import { variableRoutes } from "./variables.ts";
 import { createViews } from "./views.ts";
 
-const env = loadEnv(["API_PORT", "SITES_PORT", ...serviceKeys]);
+const env = loadEnv(["API_PORT", "SITES_PORT", "ENCRYPTION_KEY", ...serviceKeys]);
 const services = connectServices(env);
 const queue = createBuildQueue(env.REDIS_URL);
 // Log streams stay open for as long as a build runs, so shutting down has to cut them off.
@@ -18,6 +19,7 @@ app.get("/health", async (_request, reply) => {
 
 deploymentRoutes(app, services.db, queue, createViews(services.db, env.SITES_PORT));
 logEventRoutes(app, services);
+variableRoutes(app, services.db, createVault(env.ENCRYPTION_KEY));
 
 app.addHook("onClose", async () => {
   await queue.close();

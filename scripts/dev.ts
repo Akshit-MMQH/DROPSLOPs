@@ -1,6 +1,7 @@
 // Starts everything: containers, migrations, storage bucket, then all apps.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { allKeys, loadEnv } from "@dropslop/config";
@@ -24,6 +25,18 @@ function stopApps() {
   }
 }
 
+/** Only fills in a missing key. Replacing one would make every saved variable unreadable. */
+function ensureEncryptionKey() {
+  const env = readFileSync(".env", "utf8");
+  if (process.env.ENCRYPTION_KEY || /^ENCRYPTION_KEY=./m.test(env)) return;
+  const line = `ENCRYPTION_KEY=${randomBytes(32).toString("base64")}`;
+  const updated = /^ENCRYPTION_KEY=/m.test(env)
+    ? env.replace(/^ENCRYPTION_KEY=/m, () => line)
+    : `${env.replace(/\n*$/, "\n")}\n# Encrypts saved environment variables. Without it, they cannot be read.\n${line}\n`;
+  writeFileSync(".env", updated);
+  console.log("Added a new ENCRYPTION_KEY to .env. Keep it: saved variables cannot be read without it.");
+}
+
 function fail(message: string): never {
   console.error(`\n${message}`);
   stopApps();
@@ -37,6 +50,7 @@ async function main() {
     copyFileSync(".env.example", ".env");
     console.log("Created .env from .env.example");
   }
+  ensureEncryptionKey();
   const env = loadEnv(allKeys);
 
   if (spawnSync("docker", ["info"], { stdio: "ignore" }).status !== 0) {

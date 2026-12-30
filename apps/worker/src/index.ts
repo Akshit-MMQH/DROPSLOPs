@@ -7,6 +7,7 @@ import {
   type BuildJob,
   connectServices,
   createBuildQueue,
+  createVault,
   enqueueBuild,
   serviceKeys,
 } from "@dropslop/services";
@@ -23,6 +24,8 @@ const env = loadEnv([
   "BUILD_MEMORY_MB",
   "BUILD_DISK_MB",
   "MAX_OUTPUT_MB",
+  "MAX_CACHE_MB",
+  "ENCRYPTION_KEY",
   ...serviceKeys,
 ]);
 const services = connectServices(env);
@@ -38,10 +41,12 @@ const context: PipelineContext = {
     memoryMb: env.BUILD_MEMORY_MB,
     diskMb: env.BUILD_DISK_MB,
     outputMb: env.MAX_OUTPUT_MB,
+    cacheMb: env.MAX_CACHE_MB,
   },
+  vault: createVault(env.ENCRYPTION_KEY),
   sitesPort: env.SITES_PORT,
   // Build containers never receive these. This is a second line of defence.
-  secrets: [env.DATABASE_URL, env.S3_SECRET_KEY],
+  secrets: [env.DATABASE_URL, env.S3_SECRET_KEY, env.ENCRYPTION_KEY],
   // Only one worker can hold the port, so no running worker on this machine shares this id.
   workerId: String(env.WORKER_PORT),
   shutdown: shutdown.signal,

@@ -33,6 +33,7 @@ const statusColumns = {
   status: deployments.status,
   stageTimings: deployments.stageTimings,
   errorReason: deployments.errorReason,
+  cache: deployments.cache,
   finishedAt: deployments.finishedAt,
 };
 export type DeploymentStatus = Pick<typeof deployments.$inferSelect, keyof typeof statusColumns>;

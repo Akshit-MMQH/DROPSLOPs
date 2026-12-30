@@ -12,7 +12,8 @@
     "db:generate": "pnpm --filter @dropslop/db generate",
     "services:stop": "docker compose down",
     "typecheck": "pnpm -r --parallel typecheck && tsc --noEmit",
-    "test": "pnpm -r --parallel test"
+    "test": "pnpm -r --parallel test",
+    "benchmark": "pnpm --filter @dropslop/worker benchmark"
   },
   "dependencies": {
     "@dropslop/config": "workspace:*",

@@ -3,6 +3,10 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 const port = z.coerce.number().int().min(1).max(65535);
+/** 32 random bytes. `pnpm dev` creates one. */
+const encryptionKey = z
+  .string({ error: "is missing. `pnpm dev` creates one" })
+  .refine((value) => /^[A-Za-z0-9+/]{43}=$/.test(value), "must be 32 bytes in base64. `pnpm dev` creates one");
 const positiveInt = z.coerce.number().int().positive();
 
 const schema = z.object({
@@ -19,11 +23,13 @@ const schema = z.object({
   S3_BUCKET: z.string().min(3),
   S3_ACCESS_KEY: z.string().min(3),
   S3_SECRET_KEY: z.string().min(8),
+  ENCRYPTION_KEY: encryptionKey,
   BUILD_TIMEOUT_SECONDS: positiveInt.default(600),
   BUILD_CPUS: z.coerce.number().positive().default(2),
   BUILD_MEMORY_MB: positiveInt.default(3072),
   BUILD_DISK_MB: positiveInt.default(1536),
   MAX_OUTPUT_MB: positiveInt.default(100),
+  MAX_CACHE_MB: positiveInt.default(500),
 });
 
 export type Env = z.infer<typeof schema>;
