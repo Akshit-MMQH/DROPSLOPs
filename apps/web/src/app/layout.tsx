@@ -12,7 +12,8 @@ export const viewport: Viewport = { themeColor: "#171614", colorScheme: "dark" }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    // Browser extensions add attributes to this tag before React loads. Only affects this one tag.
+    <html lang="en" suppressHydrationWarning>
       <body>
         <Header />
         <main id="main" tabIndex={-1}>
