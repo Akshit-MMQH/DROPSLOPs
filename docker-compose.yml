@@ -21,7 +21,9 @@ services:
 
   redis:
     image: redis:8-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
@@ -67,6 +69,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 128
     networks: [builds, egress]
     healthcheck:
       test: ["CMD", "node", "-e", "require('net').connect(3128,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
@@ -75,10 +79,13 @@ services:
       retries: 30
 
 networks:
-  # Internal: containers here cannot reach the internet, this machine or the other services.
+  # Internal: containers here cannot reach the internet or the other services. Isolated: this machine
+  # has no address on it, so they cannot reach programs that listen on this machine either.
   builds:
     name: dropslop-builds
     internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
   egress:
 
 volumes:

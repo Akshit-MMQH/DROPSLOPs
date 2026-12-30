@@ -25,6 +25,11 @@ export interface RemoteRefs {
   branches: Map<string, string>;
 }
 
+// GitHub decides how long its answer is: some repositories have hundreds of thousands of refs.
+const MAX_ANSWER_BYTES = 64 * 1024 * 1024;
+const MAX_LINE = 10_000;
+const MAX_BRANCHES = 20_000;
+
 /**
  * Lists the branches of a public repository. Uses plain HTTP with no credentials, so a private
  * repository is never readable, even if this machine's git is signed in. Returns null if the
@@ -37,10 +42,25 @@ export async function fetchRefs(repo: GitHubRepo): Promise<RemoteRefs | null> {
   if (response.status === 401 || response.status === 403 || response.status === 404) return null;
   if (!response.ok) throw new Error(`GitHub answered with status ${response.status}`);
 
-  const body = await response.text();
   const branches = new Map<string, string>();
-  for (const [, sha, branch] of body.matchAll(/([0-9a-f]{40}) refs\/heads\/([^\n\0]+)/g)) {
-    if (sha && branch) branches.set(branch, sha);
+  let defaultBranch: string | null = null;
+  const readLine = (line: string) => {
+    const [, sha, branch] = /([0-9a-f]{40}) refs\/heads\/([^\0]+)/.exec(line) ?? [];
+    if (sha && branch && branches.size < MAX_BRANCHES) branches.set(branch, sha);
+    defaultBranch ??= /symref=HEAD:refs\/heads\/([^\s\0]+)/.exec(line)?.[1] ?? null;
+  };
+
+  // One line at a time, so that the answer is never in memory as a whole.
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let rest = "";
+  for await (const chunk of response.body ?? []) {
+    bytes += chunk.length;
+    const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+    rest = lines.pop() ?? "";
+    if (bytes > MAX_ANSWER_BYTES || rest.length > MAX_LINE) throw new Error("GitHub's answer is too large");
+    lines.forEach(readLine);
   }
-  return { defaultBranch: /symref=HEAD:refs\/heads\/([^\s\0]+)/.exec(body)?.[1] ?? null, branches };
+  readLine(rest);
+  return { defaultBranch, branches };
 }

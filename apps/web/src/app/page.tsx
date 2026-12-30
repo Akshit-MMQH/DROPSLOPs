@@ -6,13 +6,16 @@ import { extentOf, MiniTrack } from "../components/mini-track";
 import { Status } from "../components/status";
 import { TimeAgo } from "../components/time-ago";
 import { isActive } from "../timeline";
-import type { ProjectListItem } from "../types";
+import type { ProjectListItem, Usage } from "../types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Projects: DROPSLOP" };
 
 export default async function ProjectsPage() {
-  const projects = (await apiGet<ProjectListItem[]>("/projects")) ?? [];
+  const [projects, usage] = await Promise.all([
+    apiGet<ProjectListItem[]>("/projects").then((list) => list ?? []),
+    apiGet<Usage>("/usage"),
+  ]);
   if (projects.length === 0) {
     return (
       <div className="narrow empty">
@@ -61,6 +64,17 @@ export default async function ProjectsPage() {
         ))}
       </ul>
       <p className="note">The bars show the latest deployment of each project, all on the same time scale.</p>
+      {usage && <UsageNote {...usage} />}
     </>
+  );
+}
+
+function UsageNote({ used, quotas }: Usage) {
+  return (
+    <p className="note">
+      You have used {used.buildsPerDay} of {quotas.buildsPerDay} builds and {used.buildMinutesPerDay} of{" "}
+      {quotas.buildMinutesPerDay} build minutes in the last 24 hours, {used.projects} of {quotas.projects} projects and{" "}
+      {used.storageMb} of {quotas.storageMb} MB of storage.
+    </p>
   );
 }

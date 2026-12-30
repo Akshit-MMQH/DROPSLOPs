@@ -1,29 +1,24 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, before, test } from "node:test";
-import { type Db, environmentVariables, projects, users } from "@dropslop/db";
+import { type Db, environmentVariables, projects } from "@dropslop/db";
 import { createVault, variableContext } from "@dropslop/services";
-import Fastify from "fastify";
-import { variableRoutes } from "../src/variables.ts";
-import { createViews } from "../src/views.ts";
-import { createTestDb } from "./database.ts";
+import type { FastifyInstance } from "fastify";
+import { createTestApp, createTestDb, localUser } from "./helpers.ts";
 
 const vault = createVault(randomBytes(32).toString("base64"));
-const app = Fastify();
+let app: FastifyInstance;
 let db: Db;
 let projectId: string;
 
 before(async () => {
   db = await createTestDb("dropslop_test_variables");
-  const [user] = await db.insert(users).values({ email: "a@example.com" }).returning();
   const [project] = await db
     .insert(projects)
-    .values({ ownerId: user!.id, name: "x", slug: "x", repoUrl: "x" })
+    .values({ ownerId: await localUser(db), name: "x", slug: "x", repoUrl: "x" })
     .returning();
   projectId = project!.id;
-  variableRoutes(app, db, vault);
-  const views = createViews(db, 4002);
-  app.get("/projects/:slug", (request) => views.project((request.params as { slug: string }).slug));
+  app = createTestApp(db, { vault });
 });
 after(async () => {
   await app.close();
@@ -65,4 +60,13 @@ test("rejects bad names and values without repeating the value", async () => {
     assert.ok(!/hunter2|1234567/.test(response.body));
   }
   assert.equal((await put("B", { value: "x" }, "nope")).statusCode, 404);
+});
+
+test("limits the total size, also for requests at the same moment", async () => {
+  const value = "x".repeat(20_000);
+  const answers = await Promise.all(Array.from({ length: 8 }, (_, i) => put(`BIG_${i}`, { value })));
+  assert.equal(answers.filter(({ statusCode }) => statusCode === 204).length, 3);
+  const refused = answers.find(({ statusCode }) => statusCode === 400);
+  assert.match(refused?.json().error, /at most 64 KB in total/);
+  assert.equal((await put("SMALL", { value: "still fits" })).statusCode, 204);
 });

@@ -68,3 +68,23 @@ test("checks every entry of the output archive", async () => {
   await assert.rejects(read({ name: "a", type: "fifo" }), /special file/);
   await assert.rejects(read({ name: "a" }, "12345678901"), /larger than/);
 });
+
+test("stops reading an archive that never ends", async () => {
+  const header = async (type: "directory" | "file") => {
+    const tar = pack();
+    tar.entry({ name: "d", type });
+    tar.finalize();
+    for await (const chunk of tar) return (chunk as Buffer).subarray(0, 512);
+    throw new Error("empty");
+  };
+  const repeat = (block: Buffer) => Readable.from((function* () {
+    for (const many = Buffer.concat(Array(100).fill(block)); ; ) yield many;
+  })());
+  await assert.rejects(readOutput(repeat(await header("directory")), 10, async () => {}), /too many entries/);
+  // Extended headers belong to the next entry. If none follows, there is never an entry to count.
+  const extended = Buffer.from(await header("file"));
+  extended.write("g", 156);
+  extended.fill(" ", 148, 156);
+  extended.write(`${extended.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, "0")}\0 `, 148);
+  await assert.rejects(readOutput(repeat(extended), 10, async () => {}), /too many entries/);
+});

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useRef } from "react";
+import { signOut } from "../actions";
 import { useShortcuts } from "./hooks";
 
 const SHORTCUTS = [
@@ -16,12 +17,13 @@ const SHORTCUTS = [
   ["?", "Show this list"],
 ];
 
-export function Header() {
+export function Header({ login, signedOut }: { login: string | null; signedOut: boolean }) {
   const router = useRouter();
   const path = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
 
   useShortcuts((key) => {
+    if (path === "/login") return false;
     if (key === "?") dialog.current?.showModal();
     else if (key === "n") router.push("/new");
     else if (key === "p") router.push("/");
@@ -38,7 +40,7 @@ export function Header() {
       <Link href="/" className="brand">
         DROPSLOP
       </Link>
-      <nav aria-label="Main">
+      <nav aria-label="Main" hidden={signedOut && path === "/login"}>
         <Link href="/" aria-current={path === "/" ? "page" : undefined}>
           Projects
         </Link>
@@ -48,6 +50,13 @@ export function Header() {
         <button type="button" className="plain keys" onClick={() => dialog.current?.showModal()}>
           Shortcuts
         </button>
+        {login && (
+          <form action={signOut}>
+            <button type="submit" className="plain" title={`Signed in as ${login}`}>
+              Sign out
+            </button>
+          </form>
+        )}
       </nav>
       <dialog ref={dialog} aria-labelledby="shortcuts-title">
         <h2 id="shortcuts-title">Keyboard shortcuts</h2>

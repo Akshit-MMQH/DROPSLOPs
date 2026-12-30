@@ -10,8 +10,8 @@ export default function ErrorPage({ reset }: { reset: () => void }) {
     <div className="narrow empty" role="alert">
       <h1>This page could not be loaded</h1>
       <p className="lead">
-        The API did not answer. Check that <code>pnpm dev</code> is still running. Builds that are
-        already running are not affected.
+        The API did not answer. If this is your computer, check that DROPSLOP is still running there. Builds
+        that are already running are not affected.
       </p>
       <button
         type="button"

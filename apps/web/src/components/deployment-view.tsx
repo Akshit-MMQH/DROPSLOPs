@@ -238,6 +238,7 @@ export function DeploymentView({ initial }: { initial: DeploymentDetail }) {
               that filled it.
             </>
           )}
+          {deployment.filesDeletedAt && " Its files were deleted to save space, because newer deployments replaced it."}
         </p>
         <div className="buttons">
           {total !== null && (
@@ -285,7 +286,13 @@ export function DeploymentView({ initial }: { initial: DeploymentDetail }) {
           jump={jump}
           growing={active || playing}
           emptyMessage={
-            playhead !== null || active ? "No output yet." : loadedLog ? "This deployment has no log." : "Loading the log…"
+            playhead !== null || active
+              ? "No output yet."
+              : deployment.logsDeletedAt
+                ? "This log was deleted, because the deployment is no longer recent."
+                : loadedLog
+                  ? "This deployment has no log."
+                  : "Loading the log…"
           }
         />
         {deployment.url && (

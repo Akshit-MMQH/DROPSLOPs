@@ -20,6 +20,8 @@ export interface PipelineContext {
   vault: Vault;
   /** The local port of the site server, which has to serve a site before it can go live. */
   sitesPort: number;
+  /** The domain that all sites are under. */
+  sitesDomain: string;
   /** Labels this worker's containers, so that it can find them again after a crash. */
   workerId: string;
   /** Values to remove from build logs. */
@@ -195,13 +197,14 @@ export async function runDeployment(context: PipelineContext, deploymentId: stri
         return uploadFile(storage, deploymentId, path, content, signal);
       });
       if ((await exit) !== 0) throw new Error("tar failed while reading the output");
+      result.outputBytes = bytes;
       log.system(`Uploaded ${count} files (${(bytes / 1024).toFixed(1)} KB)`);
       for (const warning of leaks.warnings()) log.system(warning);
     });
 
     await stage("activate", async () => {
       log.system("Checking that the site responds");
-      await checkSite(context.sitesPort, deploymentId, signal);
+      await checkSite(context.sitesPort, context.sitesDomain, deploymentId, signal);
       if (deployment.branch !== project.productionBranch) {
         log.system(`Ready. Only ${project.productionBranch} replaces the live site`);
         return;
@@ -221,7 +224,7 @@ export async function runDeployment(context: PipelineContext, deploymentId: stri
       errorReason = "Something went wrong on our side. Try again.";
     }
     log.system(errorReason);
-    result = { status: "failed", errorReason };
+    result = { status: "failed", errorReason, outputBytes: null };
   }
 
   // Each step runs even if another fails. What is missed is cleaned up when the worker restarts.

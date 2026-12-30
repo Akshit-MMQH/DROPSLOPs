@@ -67,6 +67,7 @@ const limits = {
   diskMb: env.BUILD_DISK_MB,
   outputMb: env.MAX_OUTPUT_MB,
   cacheMb: env.MAX_CACHE_MB,
+  runtime: env.BUILD_RUNTIME,
 };
 const context: PipelineContext = {
   db,
@@ -75,6 +76,7 @@ const context: PipelineContext = {
   limits,
   vault: createVault(env.ENCRYPTION_KEY),
   sitesPort: (sites.address() as AddressInfo).port,
+  sitesDomain: "localhost",
   workerId: "benchmark",
 };
 const [user] = await db.insert(users).values({ email: "benchmark@dropslop.invalid" }).returning();

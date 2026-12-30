@@ -4,9 +4,11 @@ import { once } from "node:events";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
-import { dependencyCaches, deployments, environmentVariables } from "@dropslop/db";
-import { eq } from "drizzle-orm";
+import { ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
+import { dependencyCaches, deployments, environmentVariables, projects } from "@dropslop/db";
+import { eq, inArray } from "drizzle-orm";
+import { cleanUp } from "../src/cleanup.ts";
+import { BUILDER_IMAGE, checkNetwork, docker } from "../src/container.ts";
 import { uploadFile } from "../src/storage.ts";
 import { recover, runDeployment } from "../src/pipeline.ts";
 import {
@@ -40,8 +42,19 @@ function assertFailedCleanly(result: Awaited<ReturnType<typeof build>>, reason: 
   assert.equal(result.containers, "", "the container is gone");
 }
 
-before(() => setUp(context));
+/** Stands for any program on a server that listens on all addresses. */
+const HOST_PROGRAM = "dropslop-test-host";
+
+before(async () => {
+  await docker(["rm", "--force", HOST_PROGRAM]).catch(() => {});
+  await Promise.all([
+    setUp(context),
+    docker(["run", "--detach", "--rm", `--name=${HOST_PROGRAM}`, "--network=host", BUILDER_IMAGE,
+      "node", "-e", "require('net').createServer().listen(18099, '0.0.0.0')"]),
+  ]);
+});
 after(async () => {
+  await docker(["rm", "--force", HOST_PROGRAM]);
   await tearDownRepos();
   await closeContext(context);
 });
@@ -214,8 +227,25 @@ describe("build pipeline", { concurrency: 4 }, () => {
       writesOutsideWorkspace: [],
       dockerSocket: false,
       reachable: [],
-      proxy: { host: "403", loopback: "403", metadata: "403", otherPort: "403", github: "200" },
+      proxy: {
+        host: "403", loopback: "403", metadata: "403", azure: "403", decimal: "403", short: "403", ipv6: "403",
+        otherPort: "403", github: "200",
+      },
+      routes: 0,
+      dns: false,
     });
+  });
+
+  it("only builds on a network without a way to this machine", async () => {
+    await checkNetwork();
+    const name = "dropslop-test-open";
+    await docker(["network", "rm", name]).catch(() => {});
+    await docker(["network", "create", "--internal", name]);
+    try {
+      await assert.rejects(checkNetwork(name), /not isolated/);
+    } finally {
+      await docker(["network", "rm", name]);
+    }
   });
 
   it("cleans up when the worker shuts down during a build", async () => {
@@ -227,6 +257,48 @@ describe("build pipeline", { concurrency: 4 }, () => {
     await running;
     assertFailedCleanly({ id, ...(await inspect(context, id)) }, /^The build worker was stopped during the build$/);
   });
+});
+
+// Runs on its own, because it looks at everything in the database and in storage.
+it("removes old sites, logs, caches and files that nothing refers to", async () => {
+  const { db, storage } = context;
+  const { id: first, files } = await build("html");
+  const ids = [first];
+  for (let i = 0; i < 3; i++) {
+    ids.push(await redeploy(db, first));
+    await runDeployment(context, ids.at(-1)!);
+  }
+  const { id: projectId, slug } = await getProject(db, first);
+  // The oldest one is live, for example because the newer ones are previews of other branches.
+  await db.update(projects).set({ activeDeploymentId: first }).where(eq(projects.id, projectId));
+  const waiting = await redeploy(db, first);
+
+  const put = (Key: string) => storage.client.send(new PutObjectCommand({ Bucket: storage.bucket, Key, Body: "x" }));
+  const cache = { projectId, packageManager: "npm", nodeVersion: "v22", lockfileHash: "h", bytes: 1, installMs: 1 };
+  const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+  await db.insert(dependencyCaches).values([{ ...cache, key: "used" }, { ...cache, key: "unused", lastUsedAt: old }]);
+  const deleted = crypto.randomUUID();
+  const orphans = [`cache/${projectId}/unused.tar`, `cache/${projectId}/unknown.tar`, `deployments/${deleted}/index.html`];
+  await Promise.all([...orphans, `cache/${projectId}/used.tar`, `deployments/${waiting}/early.txt`].map(put));
+  await db.update(deployments).set({ finishedAt: old }).where(inArray(deployments.id, [first, ids[2]!]));
+  await db.update(deployments).set({ outputBytes: null }).where(eq(deployments.id, ids[3]!));
+
+  const report = await cleanUp(context, { keepDeployments: 2, keepDays: 30 });
+  // At least, because the other tests leave some too. What happened to these is checked below.
+  assert.ok(report.sites >= 1 && report.logs >= 1 && report.caches >= 1 && report.orphans >= 3, JSON.stringify(report));
+
+  const results = await Promise.all(ids.map((id) => inspect(context, id)));
+  assert.deepEqual(results.map((result) => result.files), [files, [], files, files], "live, removed, and the newest two");
+  assert.deepEqual(results.map((result) => result.log !== ""), [true, true, false, true]);
+  assert.equal((await visit(context, slug)).status, 200);
+  assert.equal((await visit(context, ids[1]!)).status, 404);
+  assert.deepEqual((await inspect(context, waiting)).files, ["early.txt"], "it has not been built yet");
+  assert.equal(results[3]!.deployment.outputBytes, results[2]!.deployment.outputBytes, "an unknown size is filled in");
+  const { Contents = [] } = await storage.client.send(new ListObjectsV2Command({ Bucket: storage.bucket, Prefix: `cache/${projectId}/` }));
+  assert.deepEqual(Contents.map(({ Key }) => Key), [`cache/${projectId}/used.tar`]);
+
+  const again = await cleanUp(context, { keepDeployments: 2, keepDays: 30 });
+  assert.deepEqual(again, { sites: 0, logs: 0, caches: 0, orphans: 0 });
 });
 
 // Runs on its own, because recovery fails every build in the database that is still active.

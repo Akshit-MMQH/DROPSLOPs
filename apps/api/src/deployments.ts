@@ -1,19 +1,22 @@
 import { randomBytes } from "node:crypto";
-import { type Db, deployments, projects, users } from "@dropslop/db";
+import { type Db, deployments, projects } from "@dropslop/db";
 import {
   type BuildJob,
   enqueueBuild,
-  fetchRefs,
+  type fetchRefs,
   type GitHubRepo,
   parseGitHubUrl,
+  type RateLimiter,
   readSavedLines,
 } from "@dropslop/services";
 import type { Queue } from "bullmq";
 import { and, asc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { sequence } from "./log-events.ts";
-import type { createViews } from "./views.ts";
+import { tooMany } from "./auth.ts";
+import { ownsDeployment, sequence } from "./log-events.ts";
+import { checkQuotas, lockUser, QuotaError, type Quotas, readUsage } from "./quotas.ts";
+import type { Views } from "./views.ts";
 
 const createBody = z.strictObject({
   repoUrl: z.string().max(200),
@@ -26,52 +29,56 @@ const createBody = z.strictObject({
 const idParams = z.object({ id: z.uuid() });
 const logsQuery = z.object({ after: sequence.default(0) });
 
-// There is no sign-in yet, so every project belongs to this user.
-const LOCAL_USER_EMAIL = "local@dropslop.invalid";
+/** Saves a new deployment, and its project if this is the first one. Throws a QuotaError if that is too much. */
+export function createDeployment(
+  db: Db,
+  quotas: Quotas,
+  options: { userId: string; repo: GitHubRepo; defaultBranch: string; branch: string; commitSha: string },
+) {
+  const { userId, repo, branch, commitSha } = options;
+  return db.transaction(async (tx) => {
+    // Otherwise requests at the same moment would all see that there is room for one more.
+    await lockUser(tx, userId);
+    let [project] = await tx
+      .select()
+      .from(projects)
+      .where(and(eq(projects.ownerId, userId), eq(projects.repoUrl, repo.url)))
+      .orderBy(asc(projects.createdAt))
+      .limit(1);
+    checkQuotas(await readUsage(tx, userId), quotas, !project);
 
-async function findOrCreateProject(db: Db, repo: GitHubRepo, defaultBranch: string) {
-  await db.insert(users).values({ email: LOCAL_USER_EMAIL }).onConflictDoNothing();
-  const [user] = await db.select().from(users).where(eq(users.email, LOCAL_USER_EMAIL));
-  if (!user) throw new Error("The local user is missing");
-
-  const [existing] = await db
-    .select()
-    .from(projects)
-    .where(and(eq(projects.ownerId, user.id), eq(projects.repoUrl, repo.url)))
-    .orderBy(asc(projects.createdAt))
-    .limit(1);
-  if (existing) return existing;
-
-  // The suffix keeps slugs unique when two owners have a repository with the same name.
-  const base = repo.name.replace(/[^a-z0-9]+/g, "-").slice(0, 50).replace(/^-+|-+$/g, "") || "site";
-  const [created] = await db
-    .insert(projects)
-    .values({
-      ownerId: user.id,
-      name: repo.name,
-      slug: `${base}-${randomBytes(4).toString("hex")}`,
-      repoUrl: repo.url,
-      productionBranch: defaultBranch,
-    })
-    .returning();
-  if (!created) throw new Error("The project was not created");
-  return created;
+    if (!project) {
+      // The suffix keeps slugs unique when two owners have a repository with the same name.
+      const base = repo.name.replace(/[^a-z0-9]+/g, "-").slice(0, 50).replace(/^-+|-+$/g, "") || "site";
+      [project] = await tx
+        .insert(projects)
+        .values({
+          ownerId: userId,
+          name: repo.name,
+          slug: `${base}-${randomBytes(4).toString("hex")}`,
+          repoUrl: repo.url,
+          productionBranch: options.defaultBranch,
+        })
+        .returning();
+    }
+    if (!project) throw new Error("The project was not created");
+    const [deployment] = await tx.insert(deployments).values({ projectId: project.id, branch, commitSha }).returning();
+    if (!deployment) throw new Error("The deployment was not created");
+    return deployment;
+  });
 }
 
 export function deploymentRoutes(
   app: FastifyInstance,
-  db: Db,
-  queue: Queue<BuildJob>,
-  views: ReturnType<typeof createViews>,
+  options: { db: Db; queue: Queue<BuildJob>; views: Views; quotas: Quotas; rate: RateLimiter; fetchRefs: typeof fetchRefs },
 ) {
-  app.get("/projects", () => views.projects());
-
-  app.get("/projects/:slug", async (request, reply) => {
-    const { slug } = request.params as { slug: string };
-    return (await views.project(slug)) ?? reply.code(404).send({ error: "Project not found" });
-  });
+  const { db, queue, views, quotas, rate } = options;
 
   app.post("/deployments", async (request, reply) => {
+    // Before anything else, because each request makes one to GitHub.
+    const wait = rate.take(request.userId);
+    if (wait > 0) return tooMany(reply, wait);
+
     const body = createBody.safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: z.prettifyError(body.error) });
 
@@ -82,7 +89,7 @@ export function deploymentRoutes(
 
     let refs: Awaited<ReturnType<typeof fetchRefs>>;
     try {
-      refs = await fetchRefs(repo);
+      refs = await options.fetchRefs(repo);
     } catch (error) {
       request.log.warn(error);
       return reply.code(502).send({ error: "GitHub could not be reached. Try again." });
@@ -95,12 +102,19 @@ export function deploymentRoutes(
       return reply.code(422).send({ error: branch ? "Branch not found" : "Repository is empty" });
     }
 
-    const project = await findOrCreateProject(db, repo, refs.defaultBranch ?? branch);
-    const [deployment] = await db
-      .insert(deployments)
-      .values({ projectId: project.id, branch, commitSha: body.data.commitSha ?? branchHead })
-      .returning();
-    if (!deployment) throw new Error("The deployment was not created");
+    let deployment: typeof deployments.$inferSelect;
+    try {
+      deployment = await createDeployment(db, quotas, {
+        userId: request.userId,
+        repo,
+        defaultBranch: refs.defaultBranch ?? branch,
+        branch,
+        commitSha: body.data.commitSha ?? branchHead,
+      });
+    } catch (error) {
+      if (error instanceof QuotaError) return reply.code(429).send({ error: error.message });
+      throw error;
+    }
 
     try {
       await enqueueBuild(queue, deployment.id);
@@ -118,7 +132,7 @@ export function deploymentRoutes(
 
   app.get("/deployments/:id", async (request, reply) => {
     const params = idParams.safeParse(request.params);
-    const deployment = params.success ? await views.deployment(params.data.id) : null;
+    const deployment = params.success ? await views.deployment(request.userId, params.data.id) : null;
     return deployment ?? reply.code(404).send({ error: "Deployment not found" });
   });
 
@@ -126,7 +140,9 @@ export function deploymentRoutes(
   app.get("/deployments/:id/logs", async (request, reply) => {
     const params = idParams.safeParse(request.params);
     const query = logsQuery.safeParse(request.query);
-    if (!params.success) return reply.code(404).send({ error: "Deployment not found" });
+    if (!params.success || !(await ownsDeployment(db, request.userId, params.data.id))) {
+      return reply.code(404).send({ error: "Deployment not found" });
+    }
     if (!query.success) return reply.code(400).send({ error: z.prettifyError(query.error) });
     return readSavedLines(db, params.data.id, query.data.after);
   });

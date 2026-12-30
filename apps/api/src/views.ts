@@ -1,6 +1,7 @@
 // The shapes the dashboard gets. Everything in them is recorded data; nothing is estimated.
 import { type CacheReport, type Db, deployments, environmentVariables, projects, type StageTimings } from "@dropslop/db";
-import { and, asc, desc, eq, lt } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, lt } from "drizzle-orm";
+import type { Quotas } from "./quotas.ts";
 
 type Deployment = typeof deployments.$inferSelect;
 type Project = typeof projects.$inferSelect;
@@ -19,8 +20,11 @@ export interface DeploymentSummary {
   finishedAt: Date | null;
   /** Whether visitors of the project's address get this deployment. */
   isLive: boolean;
-  /** Where to visit it. Null until it is ready. */
+  /** Where to visit it. Null until it is ready, and after its files were removed. */
   url: string | null;
+  /** When the storage cleanup removed the files or the log of this deployment. */
+  filesDeletedAt: Date | null;
+  logsDeletedAt: Date | null;
 }
 
 export interface ProjectSummary {
@@ -49,8 +53,17 @@ export interface DeploymentDetail extends DeploymentSummary {
   previous: DeploymentSummary | null;
 }
 
-export function createViews(db: Db, sitesPort: number) {
-  const siteUrl = (name: string) => `http://${name}.localhost:${sitesPort}`;
+/** What a user has used, and how much they can use. */
+export interface Usage {
+  used: Quotas;
+  quotas: Quotas;
+}
+
+export type Views = ReturnType<typeof createViews>;
+
+/** Every view is limited to what belongs to the given user. For anything else it is as if it did not exist. */
+export function createViews(db: Db, sites: URL) {
+  const siteUrl = (name: string) => `${sites.protocol}//${name}.${sites.host}`;
 
   function summarizeProject(project: Project): ProjectSummary {
     const { slug, name, repoUrl, productionBranch, activeDeploymentId } = project;
@@ -59,18 +72,25 @@ export function createViews(db: Db, sitesPort: number) {
 
   function summarize(deployment: Deployment, project: Project): DeploymentSummary {
     const { id, status, branch, commitSha, stageTimings, errorReason, cache, createdAt, finishedAt } = deployment;
+    const { filesDeletedAt, logsDeletedAt } = deployment;
     const isLive = project.activeDeploymentId === id;
-    const url = status !== "ready" ? null : siteUrl(isLive ? project.slug : id);
-    return { id, status, branch, commitSha, stageTimings, errorReason, cache, createdAt, finishedAt, isLive, url };
+    const url = status !== "ready" || filesDeletedAt ? null : siteUrl(isLive ? project.slug : id);
+    return {
+      id, status, branch, commitSha, stageTimings, errorReason, cache, createdAt, finishedAt, isLive, url,
+      filesDeletedAt, logsDeletedAt,
+    };
   }
 
   return {
-    async projects(): Promise<ProjectListItem[]> {
+    async projects(userId: string): Promise<ProjectListItem[]> {
+      const own = eq(projects.ownerId, userId);
       const [all, latest] = await Promise.all([
-        db.select().from(projects),
+        db.select().from(projects).where(own),
         db
-          .selectDistinctOn([deployments.projectId])
+          .selectDistinctOn([deployments.projectId], getTableColumns(deployments))
           .from(deployments)
+          .innerJoin(projects, eq(projects.id, deployments.projectId))
+          .where(own)
           .orderBy(deployments.projectId, desc(deployments.createdAt)),
       ]);
       const byProject = new Map(latest.map((deployment) => [deployment.projectId, deployment]));
@@ -87,8 +107,11 @@ export function createViews(db: Db, sitesPort: number) {
         .map(({ activity: _, ...item }) => item);
     },
 
-    async project(slug: string): Promise<ProjectDetail | null> {
-      const [project] = await db.select().from(projects).where(eq(projects.slug, slug));
+    async project(userId: string, slug: string): Promise<ProjectDetail | null> {
+      const [project] = await db
+        .select()
+        .from(projects)
+        .where(and(eq(projects.slug, slug), eq(projects.ownerId, userId)));
       if (!project) return null;
       const [recent, variables] = await Promise.all([
         db
@@ -110,12 +133,12 @@ export function createViews(db: Db, sitesPort: number) {
       };
     },
 
-    async deployment(id: string): Promise<DeploymentDetail | null> {
+    async deployment(userId: string, id: string): Promise<DeploymentDetail | null> {
       const [row] = await db
         .select()
         .from(deployments)
         .innerJoin(projects, eq(projects.id, deployments.projectId))
-        .where(eq(deployments.id, id));
+        .where(and(eq(deployments.id, id), eq(projects.ownerId, userId)));
       if (!row) return null;
       const [previous] = await db
         .select()

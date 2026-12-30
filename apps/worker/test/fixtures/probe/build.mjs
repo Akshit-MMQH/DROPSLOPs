@@ -1,6 +1,8 @@
 // Records what build code can do, so the test can check the sandbox from the inside.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { lookup } from "node:dns/promises";
 import { connect } from "node:net";
+import { networkInterfaces } from "node:os";
 
 const canWrite = (path) => {
   try {
@@ -49,6 +51,10 @@ const report = {
     host: await proxyAnswer("host.docker.internal:443"),
     loopback: await proxyAnswer("127.0.0.1:443"),
     metadata: await proxyAnswer("169.254.169.254:443"),
+    azure: await proxyAnswer("168.63.129.16:443"),
+    decimal: await proxyAnswer("2130706433:443"),
+    short: await proxyAnswer("127.1:443"),
+    ipv6: await proxyAnswer("[::1]:443"),
     otherPort: await proxyAnswer("github.com:22"),
     github: await proxyAnswer("github.com:443"),
   },
@@ -62,6 +68,15 @@ for (const [host, port] of [
 ]) {
   if (await canConnect(host, port)) report.reachable.push(`${host}:${port}`);
 }
+// The test runs a program on the host that listens on every address. Without isolation it is reachable
+// at the first address of this network.
+const own = Object.values(networkInterfaces()).flat().find((address) => !address.internal && address.family === "IPv4");
+const [a, b] = own.address.split(".");
+for (const last of [1, 2, 3, 4, 5, 6, 7, 8]) {
+  if (await canConnect(`${a}.${b}.0.${last}`, 18099)) report.reachable.push("a program on the host");
+}
+report.routes = read("/proc/net/route").split("\n").slice(1).filter((line) => line.split("\t")[1] === "00000000").length;
+report.dns = await lookup("example.com").then(() => true, () => false);
 mkdirSync("dist");
 writeFileSync("dist/index.html", "<h1>Probe</h1>");
 writeFileSync("dist/report.json", JSON.stringify(report));

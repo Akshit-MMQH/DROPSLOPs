@@ -1,25 +1,51 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { Socket } from "node:net";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { GetObjectCommand, type GetObjectCommandOutput, S3ServiceException, type S3Client } from "@aws-sdk/client-s3";
 import { type Db, deployments, projects } from "@dropslop/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { HealthReport } from "./health.ts";
+import { clientKey, RateLimiter, Slots } from "./rate-limit.ts";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
+/** Every request that is being answered holds a storage connection, so there must be more of those. */
+const MAX_REQUESTS = 250;
+export const SITE_STORAGE_SOCKETS = MAX_REQUESTS + 50;
+
+const LIMITS = {
+  /** For each visitor. */
+  requestsPerMinute: 1200,
+  requestsAtOnce: 50,
+  /**
+   * A visitor who stops reading, or sends nothing, is disconnected after this time. On Linux it can take
+   * twice as long, because Node.js waits once more if part of an answer has not been sent.
+   */
+  idleMs: 30_000,
+};
+
 /**
- * Serves deployed sites. `<project slug>.localhost` is the live deployment of a project, and
- * `<deployment id>.localhost` is always that one deployment. Every site has its own origin, so
- * deployed code can reach neither the dashboard nor other sites.
+ * Serves deployed sites. With the host "localhost", `<project slug>.localhost` is the live
+ * deployment of a project, and `<deployment id>.localhost` is always that one deployment. Every
+ * site has its own origin, so deployed code can reach neither the dashboard nor other sites.
  */
 export function createSiteServer(options: {
   db: Db;
   storage: S3Client;
   bucket: string;
+  /** The domain that all sites are under. */
+  host?: string;
+  /** Whether requests come through Cloudflare, which says who the visitor is. */
+  isPublic?: boolean;
+  limits?: Partial<typeof LIMITS>;
   health?: () => Promise<HealthReport>;
 }) {
-  const { db, storage, bucket, health } = options;
+  const { db, storage, bucket, host: domain = "localhost", isPublic = false, health } = options;
+  const limits = { ...LIMITS, ...options.limits };
+  const rate = new RateLimiter(limits.requestsPerMinute, 60);
+  const slots = new Slots(limits.requestsAtOnce, MAX_REQUESTS);
+  const answering = new WeakSet<Socket>();
 
   async function findDeployment(name: string): Promise<string | null> {
     if (UUID.test(name)) {
@@ -27,7 +53,13 @@ export function createSiteServer(options: {
         .select({ id: deployments.id })
         .from(deployments)
         // "deploying" too, because the worker checks a site here before it goes live.
-        .where(and(eq(deployments.id, name), inArray(deployments.status, ["deploying", "ready"])));
+        .where(
+          and(
+            eq(deployments.id, name),
+            inArray(deployments.status, ["deploying", "ready"]),
+            isNull(deployments.filesDeletedAt),
+          ),
+        );
       if (deployment) return deployment.id;
     }
     const [project] = await db
@@ -38,9 +70,11 @@ export function createSiteServer(options: {
   }
 
   /** Returns null if there is no such file. */
-  async function open(key: string, range?: string): Promise<GetObjectCommandOutput | null> {
+  async function read(key: string, signal: AbortSignal, range?: string): Promise<GetObjectCommandOutput | null> {
     try {
-      return await storage.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: range }));
+      return await storage.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: range }), {
+        abortSignal: signal,
+      });
     } catch (error) {
       if (error instanceof S3ServiceException && error.name === "NoSuchKey") return null;
       throw error;
@@ -54,6 +88,10 @@ export function createSiteServer(options: {
     status = file.ContentRange ? 206 : 200,
   ) {
     const body = file.Body as Readable;
+    if (response.destroyed) {
+      body.destroy(); // Otherwise it would hold its storage connection forever
+      return;
+    }
     response.setHeader("cache-control", "no-cache"); // Ask every time, because a new deployment can go live
     response.setHeader("x-content-type-options", "nosniff");
     if (file.ETag) response.setHeader("etag", file.ETag);
@@ -76,18 +114,18 @@ export function createSiteServer(options: {
     await pipeline(body, response);
   }
 
-  async function handle(request: IncomingMessage, response: ServerResponse) {
+  async function handle(request: IncomingMessage, response: ServerResponse, signal: AbortSignal) {
     const host = (request.headers.host ?? "").toLowerCase().replace(/:\d+$/, "");
-    const name = /^([a-z0-9-]+)\.localhost$/.exec(host)?.[1];
-    if (!name) {
-      if (request.url === "/health" && health) {
+    const name = host.endsWith(`.${domain}`) ? host.slice(0, -domain.length - 1) : "";
+    if (!/^[a-z0-9-]+$/.test(name)) {
+      if (request.url === "/health" && health && host === "127.0.0.1") {
         const report = await health();
         response
           .writeHead(report.status === "ok" ? 200 : 503, { "content-type": "application/json" })
           .end(JSON.stringify(report));
         return;
       }
-      return sendText(response, 404, "No site here. Site addresses look like http://<project>.localhost");
+      return sendText(response, 404, `No site here. Site addresses look like <project>.${domain}`);
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
       response.setHeader("allow", "GET, HEAD");
@@ -108,6 +146,7 @@ export function createSiteServer(options: {
     const deploymentId = await findDeployment(name);
     if (!deploymentId) return sendText(response, 404, "There is no live site at this address");
     const key = (file: string) => `deployments/${deploymentId}${file}`;
+    const open = (key: string, range?: string) => read(key, signal, range);
 
     if (path.endsWith("/")) {
       const index = await open(key(`${path}index.html`));
@@ -134,15 +173,39 @@ export function createSiteServer(options: {
     return sendText(response, 404, "Page not found");
   }
 
-  return createServer((request, response) => {
-    handle(request, response).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ERR_STREAM_PREMATURE_CLOSE") return; // The visitor left
+  const server = createServer((request, response) => {
+    const { socket } = request;
+    // Browsers and Cloudflare wait for an answer before they send the next request on a connection.
+    if (answering.has(socket)) return void socket.destroy();
+
+    const visitor = clientKey(socket.remoteAddress, request.headers["cf-connecting-ip"] as string | undefined, isPublic);
+    const wait = rate.take(visitor);
+    const release = wait === 0 ? slots.take(visitor) : null;
+    if (!release) {
+      response.setHeader("retry-after", String(wait || 1));
+      return sendText(response, 429, "Too many requests. Try again in a moment.");
+    }
+    answering.add(socket);
+    const left = new AbortController();
+    response.once("close", () => {
+      answering.delete(socket);
+      left.abort();
+      release();
+    });
+
+    handle(request, response, left.signal).catch((error: NodeJS.ErrnoException) => {
+      if (left.signal.aborted || error.code === "ERR_STREAM_PREMATURE_CLOSE") return; // The visitor left
       if (error.name === "InvalidRange") return sendText(response, 416, "Range not satisfiable");
       console.error("site server:", error.message);
       if (response.headersSent) response.destroy();
       else sendText(response, 500, "Something went wrong");
     });
   });
+  server.setTimeout(limits.idleMs);
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 15_000;
+  server.maxConnections = 5000;
+  return server;
 }
 
 function sendText(response: ServerResponse, status: number, text: string) {

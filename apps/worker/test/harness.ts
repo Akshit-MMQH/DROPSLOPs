@@ -37,6 +37,7 @@ export function createContext(workerId: string, overrides: Partial<Limits> = {})
     limits: { ...limits, ...overrides },
     vault: createVault(env.ENCRYPTION_KEY),
     sitesPort: 1, // Set by setUp
+    sitesDomain: "sites.test",
     workerId: `test-${workerId}`,
     cloneUrl: (repoUrl) => repoUrl,
   };
@@ -57,7 +58,7 @@ export async function setUp(context: PipelineContext) {
   await ensureBucket(context.storage.client, BUCKET);
 
   const { db, storage } = context;
-  const sites = createSiteServer({ db, storage: storage.client, bucket: BUCKET });
+  const sites = createSiteServer({ db, storage: storage.client, bucket: BUCKET, host: context.sitesDomain });
   sites.listen(0, "127.0.0.1").unref();
   await once(sites, "listening");
   context.sitesPort = (sites.address() as AddressInfo).port;
@@ -80,7 +81,7 @@ export async function tearDownRepos() {
 /** Requests a page from the site server. `name` is a project slug or a deployment id. */
 export function visit(context: PipelineContext, name: string, path = "/", headers = {}) {
   return new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>((resolve, reject) => {
-    const options = { host: "127.0.0.1", port: context.sitesPort, path, headers: { host: `${name}.localhost`, ...headers } };
+    const options = { host: "127.0.0.1", port: context.sitesPort, path, headers: { host: `${name}.${context.sitesDomain}`, ...headers } };
     get(options, async (response) => {
       let body = "";
       for await (const chunk of response) body += chunk;

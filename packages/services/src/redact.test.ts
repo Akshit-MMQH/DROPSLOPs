@@ -28,3 +28,23 @@ test("masks well-known token formats", () => {
   const ordinary = "dist/assets/index-CU4r9I34.css 0.77 kB, see https://vite.dev:443/guide @ 10:30";
   assert.equal(redact(ordinary), ordinary);
 });
+
+test("masks overlapping secrets, and secrets that the end of the text cuts off", () => {
+  const redact = createRedactor(["abcdefghij", "ghijklmnop", "abcdefghijklmnopqrstuvwxyz"]);
+  assert.equal(redact("<abcdefghijklmnop>"), "<[REDACTED]>");
+  assert.equal(redact("<abcdefghijklmnopqrstuvwxyz>"), "<[REDACTED]>");
+  assert.equal(redact("abcdefghijabcdefghij."), "[REDACTED][REDACTED].");
+  assert.equal(redact("x abcdefghijklmnopqrst", true), "x [REDACTED]");
+  assert.equal(redact("x abcdefgh"), "x abcdefgh", "a whole line that only starts like a secret");
+});
+
+test("stays fast with as many variables as a project can have", () => {
+  const secrets = Array.from({ length: 100 }, (_, variable) =>
+    Array.from({ length: 300 }, (_, line) => `${variable}-${line}-value`.padStart(20, "x")).join("\n"),
+  );
+  const redact = createRedactor(secrets);
+  const started = performance.now();
+  for (let line = 0; line < 5000; line++) redact(`an ordinary line of build output, number ${line}`);
+  assert.ok(performance.now() - started < 1000, `${performance.now() - started} ms`);
+  assert.equal(redact(secrets[99]!.split("\n")[299]!), "[REDACTED]");
+});

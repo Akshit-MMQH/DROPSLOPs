@@ -4,14 +4,14 @@ import { BuildError } from "./errors.ts";
 const TIMEOUT_MS = 10_000;
 
 /** Loads the deployment's home page through the site server, the way a visitor would. */
-export async function checkSite(port: number, deploymentId: string, signal: AbortSignal) {
+export async function checkSite(port: number, domain: string, deploymentId: string, signal: AbortSignal) {
   const status = await new Promise<number | undefined>((resolve, reject) => {
     const request = get(
       {
         host: "127.0.0.1",
         port,
         // Not fetch, which cannot set Host. The name itself does not resolve on every system.
-        headers: { host: `${deploymentId}.localhost`, accept: "text/html" },
+        headers: { host: `${deploymentId}.${domain}`, accept: "text/html" },
         signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
       },
       (response) => {

@@ -18,8 +18,11 @@ const PATTERNS: [RegExp, string][] = [
   [/(\/\/[^\s/:@]{0,100}:)[^\s/@]{1,500}(?=@)/g, `$1${MASK}`], // Password in a URL
 ];
 
-/** Returns a function that masks the given values, their common encodings and known token formats. */
-export function createRedactor(secrets: readonly string[]): (text: string) => string {
+/**
+ * Returns a function that masks the given values, their common encodings and known token formats.
+ * Pass `cut` for text whose end is missing: a secret that starts before the cut is then masked too.
+ */
+export function createRedactor(secrets: readonly string[]): (text: string, cut?: boolean) => string {
   const values = secrets
     // Logs are handled one line at a time, so a multi-line secret has to be matched by line.
     .flatMap((secret) => [secret, ...secret.split(/\r?\n/)])
@@ -31,12 +34,35 @@ export function createRedactor(secrets: readonly string[]): (text: string) => st
       JSON.stringify(secret).slice(1, -1),
       Buffer.from(secret).toString("base64").replace(/=+$/, ""),
     ]);
-  // Longest first, so that a secret containing another one is masked as a whole.
-  const unique = [...new Set(values)].sort((a, b) => b.length - a.length);
+  // Found by their first characters. Searching for each of them in every line would let one project
+  // with many variables keep the worker busy for half an hour.
+  const byStart = new Map<string, string[]>();
+  for (const value of new Set(values)) {
+    const start = value.slice(0, MIN_SECRET_LENGTH);
+    const others = byStart.get(start);
+    if (others) others.push(value);
+    else byStart.set(start, [value]);
+  }
 
-  return (text) => {
-    let result = text;
-    for (const value of unique) result = result.replaceAll(value, MASK);
+  function maskValues(text: string, cut: boolean): string {
+    let result = "";
+    let copied = 0;
+    for (let i = 0; i <= text.length - MIN_SECRET_LENGTH; i++) {
+      let end = 0;
+      for (const value of byStart.get(text.slice(i, i + MIN_SECRET_LENGTH)) ?? []) {
+        if (text.startsWith(value, i)) end = Math.max(end, i + value.length);
+        else if (cut && i + value.length > text.length && value.startsWith(text.slice(i))) end = text.length;
+      }
+      if (end <= copied) continue;
+      // Secrets that overlap are masked as one.
+      if (i >= copied) result += text.slice(copied, i) + MASK;
+      copied = end;
+    }
+    return result + text.slice(copied);
+  }
+
+  return (text, cut = false) => {
+    let result = byStart.size > 0 ? maskValues(text, cut) : text;
     for (const [pattern, replacement] of PATTERNS) result = result.replace(pattern, replacement);
     return result;
   };

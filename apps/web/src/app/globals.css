@@ -153,6 +153,9 @@ button.plain {
   font-weight: 600;
   text-decoration: none;
 }
+.topbar nav[hidden] {
+  display: none;
+}
 .topbar nav {
   align-items: center;
   display: flex;
@@ -162,6 +165,13 @@ button.plain {
   color: var(--dim);
   padding: 0.6rem;
   text-decoration: none;
+}
+.topbar nav > form {
+  padding: 0;
+}
+.topbar nav > form button {
+  color: inherit;
+  padding: 0.6rem;
 }
 .topbar nav > *:hover,
 .topbar nav > [aria-current] {
@@ -245,6 +255,9 @@ kbd {
 }
 .empty {
   padding-top: 12vh;
+}
+.empty > p[role="alert"] {
+  margin-bottom: 1.25rem;
 }
 
 /* Status. The word carries the meaning; the mark in front only helps to scan. */
@@ -959,4 +972,11 @@ button.danger {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.delete {
+  margin-top: 3rem;
+}
+.delete [role="alert"] {
+  margin-top: 0.75rem;
 }

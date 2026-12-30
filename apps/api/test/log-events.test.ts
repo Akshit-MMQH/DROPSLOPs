@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { loadEnv } from "@dropslop/config";
-import { type Db, deployments, projects, users } from "@dropslop/db";
+import { type Db, deployments, projects } from "@dropslop/db";
 import {
   BuildLog,
   createRedis,
@@ -15,20 +15,21 @@ import {
   saveUnsavedLines,
 } from "@dropslop/services";
 import { eq } from "drizzle-orm";
-import Fastify from "fastify";
-import { logEventRoutes } from "../src/log-events.ts";
-import { createTestDb } from "./database.ts";
+import type { FastifyInstance } from "fastify";
+import { createTestApp, createTestDb, localUser } from "./helpers.ts";
 
 const env = loadEnv(["REDIS_URL"]);
 const redis = createRedis(env.REDIS_URL);
-const app = Fastify({ forceCloseConnections: true });
+let app: FastifyInstance;
+let ownerId: string;
 const created: string[] = [];
 let db: Db;
 let port: number;
 
 before(async () => {
   db = await createTestDb("dropslop_test_api");
-  logEventRoutes(app, { db, redis });
+  ownerId = await localUser(db);
+  app = createTestApp(db, { redis, limits: { logStreams: 1000, requestsPerMinute: 100_000 } });
   await app.listen({ host: "127.0.0.1", port: 0 });
   port = (app.server.address() as AddressInfo).port;
 });
@@ -42,10 +43,9 @@ after(async () => {
 
 async function startBuild(options: { secrets?: string[]; limits?: Partial<LogLimits> } = {}) {
   const unique = crypto.randomUUID();
-  const [user] = await db.insert(users).values({ email: `${unique}@example.com` }).returning();
   const [project] = await db
     .insert(projects)
-    .values({ ownerId: user!.id, name: "x", slug: unique, repoUrl: "x" })
+    .values({ ownerId, name: "x", slug: unique, repoUrl: "x" })
     .returning();
   const [deployment] = await db
     .insert(deployments)
@@ -264,6 +264,46 @@ describe("log stream", { concurrency: true }, () => {
       [["building", 0], ["building", 1], ["building", 2], ["ready", 2]],
     );
     assert.ok(Math.abs(Date.parse(client.statuses[0]!.now) - Date.now()) < 60_000);
+  });
+
+  it("stops reading output that takes too long to search for secrets", async () => {
+    const build = await startBuild({ limits: { milliseconds: 0 } });
+    build.print("one\ntwo\n");
+    await build.finish();
+    const client = new Client(build.id);
+    await client.connect();
+    assert.deepEqual(client.lines.map((line) => line.message), ["Log limit reached. Further output is not shown."]);
+  });
+
+  it("counts what the build printed, not what is left after masking", async () => {
+    const secret = "z".repeat(1000);
+    const build = await startBuild({ secrets: [secret], limits: { characters: 3500 } });
+    for (let i = 0; i < 10; i++) build.print(`${secret}\n`);
+    await build.finish();
+    const client = new Client(build.id);
+    await client.connect();
+    assert.equal(client.lines.filter((line) => line.message === "[REDACTED]").length, 3);
+  });
+
+  it("limits how many logs a user can follow at once", async () => {
+    const strict = createTestApp(db, { redis, limits: { logStreams: 2 } });
+    const address = await strict.listen({ host: "127.0.0.1", port: 0 });
+    const build = await startBuild();
+    const open = async () => {
+      const closer = new AbortController();
+      const { status } = await fetch(`${address}/deployments/${build.id}/logs/stream`, { signal: closer.signal });
+      return { status, close: () => closer.abort() };
+    };
+    const [first, second, third] = [await open(), await open(), await open()];
+    assert.deepEqual([first.status, second.status, third.status], [200, 200, 429]);
+    first.close();
+    await sleep(100);
+    const fourth = await open();
+    assert.equal(fourth.status, 200, "closing one makes room");
+    second.close();
+    fourth.close();
+    await build.finish();
+    await strict.close();
   });
 
   it("rejects an invalid position and an unknown deployment", async () => {

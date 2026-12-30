@@ -1,10 +1,11 @@
 import { once } from "node:events";
-import { type Db, deployments } from "@dropslop/db";
-import { followLog, type LogEvent } from "@dropslop/services";
-import { eq } from "drizzle-orm";
+import { type Db, deployments, projects } from "@dropslop/db";
+import { followLog, type LogEvent, Slots } from "@dropslop/services";
+import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { Redis } from "ioredis";
 import { z } from "zod";
+import type { Limits } from "./app.ts";
 
 export const sequence = z.coerce.number().int().min(0).max(2 ** 31 - 1);
 
@@ -25,26 +26,43 @@ function format(event: LogEvent): string {
   return `event: end\ndata: ${JSON.stringify({ status, errorReason })}\n\n`;
 }
 
-export function logEventRoutes(app: FastifyInstance, { db, redis }: { db: Db; redis: Redis }) {
+export async function ownsDeployment(db: Db, userId: string, deploymentId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: deployments.id })
+    .from(deployments)
+    .innerJoin(projects, eq(projects.id, deployments.projectId))
+    .where(and(eq(deployments.id, deploymentId), eq(projects.ownerId, userId)));
+  return rows.length > 0;
+}
+
+export function logEventRoutes(app: FastifyInstance, { db, redis, limits }: { db: Db; redis: Redis; limits: Limits }) {
+  // Each stream has a Redis connection of its own.
+  const slots = new Slots(limits.logStreams, limits.allLogStreams);
+
   /**
    * Streams the log as Server-Sent Events: "line", "status" when a stage starts or ends, "ping" when nothing happens, and a final "end".
    * Continues after Last-Event-ID, or after `?after=` for clients that cannot set the header.
    */
   app.get("/deployments/:id/logs/stream", async (request, reply) => {
     const params = idParams.safeParse(request.params);
-    const [deployment] = params.success
-      ? await db.select({ id: deployments.id }).from(deployments).where(eq(deployments.id, params.data.id))
-      : [];
-    if (!deployment) return reply.code(404).send({ error: "Deployment not found" });
+    if (!params.success || !(await ownsDeployment(db, request.userId, params.data.id))) {
+      return reply.code(404).send({ error: "Deployment not found" });
+    }
 
     const query = request.query as { after?: string };
     // The header wins: the browser repeats the original URL each time it reconnects.
     const after = sequence.safeParse(request.headers["last-event-id"] || query.after || 0);
     if (!after.success) return reply.code(400).send({ error: "Invalid Last-Event-ID" });
 
+    const release = slots.take(request.userId);
+    if (!release) return reply.code(429).send({ error: "Too many logs are open at the same time. Close one of them." });
     const response = reply.raw;
     const closed = new AbortController();
-    response.on("close", () => closed.abort());
+    response.on("close", () => {
+      release();
+      closed.abort();
+    });
+    if (response.destroyed) release(); // It closed before this could listen
     response.on("error", () => closed.abort());
     reply.hijack();
     response.writeHead(200, {
@@ -59,7 +77,7 @@ export function logEventRoutes(app: FastifyInstance, { db, redis }: { db: Db; re
       const events = followLog({
         db,
         redis,
-        deploymentId: deployment.id,
+        deploymentId: params.data.id,
         after: after.data,
         signal: closed.signal,
       });

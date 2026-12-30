@@ -4,26 +4,40 @@ import { lookup } from "node:dns/promises";
 import { createServer } from "node:http";
 import { BlockList, connect, isIPv4 } from "node:net";
 
+// Enough for any package manager. Build code must not be able to use up this machine's connections.
+const MAX_CONNECTIONS = 256;
+/** Also ends connections that have died without a word. A package manager then simply tries again. */
+const IDLE_MS = 60_000;
+
 const blocked = new BlockList();
 for (const [address, prefix] of [
   ["0.0.0.0", 8],
   ["10.0.0.0", 8],
   ["100.64.0.0", 10],
   ["127.0.0.0", 8],
-  ["169.254.0.0", 16],
+  ["168.63.129.16", 32], // Azure's own services for its virtual machines
+  ["169.254.0.0", 16], // Includes the metadata service of most clouds
   ["172.16.0.0", 12],
   ["192.0.0.0", 24],
+  ["192.0.2.0", 24],
+  ["192.88.99.0", 24],
   ["192.168.0.0", 16],
   ["198.18.0.0", 15],
+  ["198.51.100.0", 24],
+  ["203.0.113.0", 24],
   ["224.0.0.0", 3],
 ]) {
   blocked.addSubnet(address, prefix, "ipv4");
 }
 
 const server = createServer((_request, response) => response.writeHead(405).end());
+server.maxConnections = MAX_CONNECTIONS;
+server.headersTimeout = 10_000;
+server.setTimeout(IDLE_MS);
 
 server.on("connect", async (request, client, head) => {
   client.on("error", () => client.destroy());
+  client.setTimeout(IDLE_MS, () => client.destroy());
   const refuse = (status) => client.end(`HTTP/1.1 ${status}\r\n\r\n`);
 
   const match = /^([a-z0-9.-]+):443$/i.exec(request.url ?? "");
@@ -46,5 +60,5 @@ server.on("connect", async (request, client, head) => {
   }
 });
 
-server.listen(3128);
+server.listen(Number(process.env.PROXY_PORT ?? 3128));
 process.on("SIGTERM", () => process.exit(0));

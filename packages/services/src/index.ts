@@ -14,6 +14,7 @@ export * from "./github.ts";
 export * from "./health.ts";
 export * from "./log-stream.ts";
 export * from "./queue.ts";
+export * from "./rate-limit.ts";
 export * from "./redact.ts";
 export * from "./site-server.ts";
 export * from "./vault.ts";
@@ -30,8 +31,9 @@ export const serviceKeys = [
 
 type ServiceEnv = Pick<Env, (typeof serviceKeys)[number]>;
 
-export function createStorage(env: ServiceEnv) {
+export function createStorage(env: ServiceEnv, maxSockets = 50) {
   return new S3Client({
+    requestHandler: { httpAgent: { maxSockets }, connectionTimeout: 5000 },
     endpoint: env.S3_ENDPOINT,
     region: env.S3_REGION,
     credentials: { accessKeyId: env.S3_ACCESS_KEY, secretAccessKey: env.S3_SECRET_KEY },
@@ -55,10 +57,10 @@ export function createRedis(url: string) {
 }
 
 /** Connections to Postgres, Redis and object storage, shared by the API and the worker. */
-export function connectServices(env: ServiceEnv) {
+export function connectServices(env: ServiceEnv, options: { storageSockets?: number } = {}) {
   const db = createDb(env.DATABASE_URL);
   const redis = createRedis(env.REDIS_URL);
-  const storage = createStorage(env);
+  const storage = createStorage(env, options.storageSockets);
 
   return {
     db,

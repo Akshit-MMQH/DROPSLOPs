@@ -68,12 +68,34 @@ export const users = pgTable(
   "users",
   {
     id: id(),
-    email: text("email").notNull().unique(),
+    /** Null for people who sign in with GitHub, which is not asked for it. */
+    email: text("email").unique(),
     name: text("name"),
+    /** GitHub's number for the account. Unlike the name, it never changes and is never given to someone else. */
+    githubId: bigint("github_id", { mode: "number" }).unique(),
+    /** In lowercase, as it was when they last signed in. */
+    githubLogin: text("github_login"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [check("users_email_lowercase", sql`${t.email} = lower(${t.email})`)],
+  (t) => [
+    check("users_email_lowercase", sql`${t.email} = lower(${t.email})`),
+    check("users_github_login_lowercase", sql`${t.githubLogin} = lower(${t.githubLogin})`),
+  ],
+);
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    /** SHA-256 of the token in the browser's cookie, so a copy of this table lets nobody in. */
+    tokenHash: text("token_hash").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+    expiresAt: timestamptz("expires_at").notNull(),
+  },
+  (t) => [index("sessions_user_id_idx").on(t.userId)],
 );
 
 export const projects = pgTable(
@@ -115,9 +137,14 @@ export const deployments = pgTable(
     errorReason: text("error_reason"),
     /** Null if nothing was installed, or for deployments from before there was a cache. */
     cache: jsonb("cache").$type<CacheReport>(),
+    /** Size of the uploaded site. Null if nothing was uploaded. */
+    outputBytes: bigint("output_bytes", { mode: "number" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     finishedAt: timestamptz("finished_at"),
+    /** When the storage cleanup removed the site's files, or its log. */
+    filesDeletedAt: timestamptz("files_deleted_at"),
+    logsDeletedAt: timestamptz("logs_deleted_at"),
   },
   (t) => [
     index("deployments_project_id_created_at_idx").on(t.projectId, t.createdAt),

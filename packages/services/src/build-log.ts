@@ -13,12 +13,17 @@ const SAVE_ATTEMPTS_AT_CLOSE = 10;
 const MAX_LINE = 4000;
 /** Read past the end of a long line, so that a secret crossing the cut is still recognised. */
 const LINE_LOOKAHEAD = 1000;
+/** Twice, because masking can make the text shorter. */
+const MAX_INPUT = MAX_LINE + 2 * LINE_LOOKAHEAD;
 
 export interface LogLimits {
+  /** Counted as the build printed them, before anything is removed or masked. */
   characters: number;
   lines: number;
+  /** Time spent on masking. Output made to be slow to search must not hold up other people's builds. */
+  milliseconds: number;
 }
-const DEFAULT_LIMITS: LogLimits = { characters: 2_000_000, lines: 50_000 };
+const DEFAULT_LIMITS: LogLimits = { characters: 2_000_000, lines: 50_000, milliseconds: 5000 };
 
 type Output = "stdout" | "stderr";
 
@@ -31,11 +36,12 @@ export class BuildLog {
   private readonly db: Db;
   private readonly redis: Redis;
   private readonly deploymentId: string;
-  private readonly redact: (text: string) => string;
+  private readonly redact: (text: string, cut?: boolean) => string;
   private readonly limits: LogLimits;
 
   private seq = 0;
   private characters = 0;
+  private milliseconds = 0;
   private full = false;
   private readonly outputs = {
     stdout: { decoder: new StringDecoder("utf8"), line: "", skipping: false },
@@ -78,7 +84,7 @@ export class BuildLog {
         if (!output.skipping) this.addOutput(stream, output.line);
         output.line = "";
         output.skipping = false;
-      } else if (output.line.length > MAX_LINE + LINE_LOOKAHEAD) {
+      } else if (output.line.length > MAX_INPUT) {
         // Do not wait for the end of an endless line. The rest of it is skipped.
         this.addOutput(stream, output.line);
         output.line = "";
@@ -117,21 +123,29 @@ export class BuildLog {
     }
   }
 
-  private clean(text: string): string {
+  private clean(text: string, cut = false): string {
     // Postgres cannot store NUL characters.
-    return this.redact(stripVTControlCharacters(text).replaceAll("\0", "").replace(/\r$/, ""));
+    return this.redact(stripVTControlCharacters(text).replaceAll("\0", "").replace(/\r$/, ""), cut);
   }
 
   private addOutput(stream: Output, line: string) {
     if (this.full) return;
-    let message = this.clean(line);
-    if (message.length > MAX_LINE) {
+    const started = performance.now();
+    const input = line.slice(0, MAX_INPUT);
+    const cut = input.length < line.length;
+    let message = this.clean(input, cut);
+    this.milliseconds += performance.now() - started;
+    if (cut || message.length > MAX_LINE) {
       // The end may hold the first part of a cut-off secret, so it is never shown.
       const end = Math.max(0, Math.min(MAX_LINE, message.length - LINE_LOOKAHEAD));
       message = `${message.slice(0, end)}… [line shortened]`;
     }
-    this.characters += message.length;
-    if (this.characters > this.limits.characters || this.seq >= this.limits.lines) {
+    this.characters += input.length;
+    if (
+      this.characters > this.limits.characters ||
+      this.seq >= this.limits.lines ||
+      this.milliseconds > this.limits.milliseconds
+    ) {
       this.full = true;
       this.system("Log limit reached. Further output is not shown.");
       return;

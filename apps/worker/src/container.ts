@@ -16,6 +16,8 @@ export interface Limits {
   diskMb: number;
   outputMb: number;
   cacheMb: number;
+  /** Another Docker runtime, such as gVisor's "runsc". */
+  runtime?: string | undefined;
 }
 
 /**
@@ -120,6 +122,8 @@ export class BuildContainer {
           `--memory=${limits.memoryMb}m`,
           `--memory-swap=${limits.memoryMb}m`, // Same as the memory limit, which disables swap
           "--pids-limit=512",
+          "--ulimit=core=0",
+          ...(limits.runtime ? [`--runtime=${limits.runtime}`] : []),
           `--network=${NETWORK}`,
           "--log-driver=none",
           "--workdir=/workspace",
@@ -223,6 +227,20 @@ async function removeContainers(names: string[]): Promise<void> {
   } catch (error) {
     // Already gone, or already being removed because of --rm.
     if (!/No such container|already in progress/.test(String(error))) throw error;
+  }
+}
+
+/**
+ * Refuses to build on a network from which build code could reach this machine. An internal network
+ * is not enough: it still gives this machine an address on it, unless its gateway is isolated.
+ */
+export async function checkNetwork(name = NETWORK): Promise<void> {
+  const [internal, gateway] = JSON.parse(
+    await docker(["network", "inspect", name, "--format",
+      '[{{json .Internal}}, {{json (index .Options "com.docker.network.bridge.gateway_mode_ipv4")}}]']),
+  );
+  if (internal !== true || gateway !== "isolated") {
+    throw new Error(`The Docker network ${name} is not isolated. Run \`docker compose up --detach\` to replace it.`);
   }
 }
 

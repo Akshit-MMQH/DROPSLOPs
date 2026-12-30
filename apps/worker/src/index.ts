@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { loadEnv } from "@dropslop/config";
+import { addressKeys, loadEnv, resolveAddresses } from "@dropslop/config";
 import { deployments } from "@dropslop/db";
 import {
   BUILD_QUEUE,
@@ -13,18 +13,24 @@ import {
 } from "@dropslop/services";
 import { Worker } from "bullmq";
 import { eq } from "drizzle-orm";
-import { BUILDER_IMAGE, docker } from "./container.ts";
+import { cleanUp } from "./cleanup.ts";
+import { BUILDER_IMAGE, checkNetwork, docker } from "./container.ts";
 import { type PipelineContext, recover, runDeployment } from "./pipeline.ts";
+
+const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 
 const env = loadEnv([
   "WORKER_PORT",
-  "SITES_PORT",
+  ...addressKeys,
   "BUILD_TIMEOUT_SECONDS",
   "BUILD_CPUS",
   "BUILD_MEMORY_MB",
   "BUILD_DISK_MB",
   "MAX_OUTPUT_MB",
   "MAX_CACHE_MB",
+  "BUILD_RUNTIME",
+  "KEEP_DEPLOYMENTS",
+  "KEEP_DAYS",
   "ENCRYPTION_KEY",
   ...serviceKeys,
 ]);
@@ -42,11 +48,13 @@ const context: PipelineContext = {
     diskMb: env.BUILD_DISK_MB,
     outputMb: env.MAX_OUTPUT_MB,
     cacheMb: env.MAX_CACHE_MB,
+    runtime: env.BUILD_RUNTIME,
   },
   vault: createVault(env.ENCRYPTION_KEY),
   sitesPort: env.SITES_PORT,
+  sitesDomain: resolveAddresses(env).sites.hostname,
   // Build containers never receive these. This is a second line of defence.
-  secrets: [env.DATABASE_URL, env.S3_SECRET_KEY, env.ENCRYPTION_KEY],
+  secrets: [env.DATABASE_URL, env.REDIS_URL, env.S3_SECRET_KEY, env.ENCRYPTION_KEY],
   // Only one worker can hold the port, so no running worker on this machine shares this id.
   workerId: String(env.WORKER_PORT),
   shutdown: shutdown.signal,
@@ -68,6 +76,7 @@ const server = createServer(async (request, response) => {
 server.listen(env.WORKER_PORT, "127.0.0.1");
 await once(server, "listening");
 
+await checkNetwork();
 await recover(context);
 
 // Builds that were saved but never reached the queue, for example because Redis lost its data.
@@ -81,19 +90,41 @@ const waiting = await services.db
 for (const { id } of waiting) await enqueueBuild(queue, id);
 await queue.close();
 
+/** Builds and cleanups take turns. */
+let last: Promise<unknown> = Promise.resolve();
+function takeTurn<T>(run: () => Promise<T>): Promise<T> {
+  const turn = last.then(run);
+  last = turn.catch(() => {});
+  return turn;
+}
+
 // One build at a time, because build containers share a network and could reach each other.
 const worker = new Worker<BuildJob>(
   BUILD_QUEUE,
-  (job) => runDeployment(context, job.data.deploymentId),
+  (job) => takeTurn(() => runDeployment(context, job.data.deploymentId)),
   { connection: { url: env.REDIS_URL }, concurrency: 1 },
 );
+
+async function runCleanup() {
+  if (shutdown.signal.aborted) return;
+  try {
+    const removed = await cleanUp(context, { keepDeployments: env.KEEP_DEPLOYMENTS, keepDays: env.KEEP_DAYS });
+    if (Object.values(removed).some((count) => count > 0)) console.log("storage cleanup removed", removed);
+  } catch (error) {
+    console.error("storage cleanup:", error);
+  }
+}
+void takeTurn(runCleanup);
+const cleanupTimer = setInterval(() => void takeTurn(runCleanup), CLEANUP_INTERVAL_MS);
 worker.on("error", (error) => console.error("build worker:", error.message));
 worker.on("failed", (job, error) => console.error(`job ${job?.id} failed:`, error));
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
     shutdown.abort();
+    clearInterval(cleanupTimer);
     await worker.close(); // Waits for the current build to clean up
+    await last;
     server.close();
     await services.close();
     process.exit(0);

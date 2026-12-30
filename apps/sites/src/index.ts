@@ -1,12 +1,15 @@
-import { loadEnv } from "@dropslop/config";
-import { connectServices, createSiteServer, serviceKeys } from "@dropslop/services";
+import { addressKeys, loadEnv, resolveAddresses } from "@dropslop/config";
+import { connectServices, createSiteServer, SITE_STORAGE_SOCKETS, serviceKeys } from "@dropslop/services";
 
-const env = loadEnv(["SITES_PORT", ...serviceKeys]);
-const services = connectServices(env);
+const env = loadEnv([...addressKeys, ...serviceKeys]);
+const { sites, isPublic } = resolveAddresses(env);
+const services = connectServices(env, { storageSockets: SITE_STORAGE_SOCKETS });
 const server = createSiteServer({
   db: services.db,
   storage: services.storage,
   bucket: env.S3_BUCKET,
+  host: sites.hostname,
+  isPublic,
   health: () => services.health("sites"),
 });
 

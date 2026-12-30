@@ -8,20 +8,28 @@
   },
   "scripts": {
     "dev": "node scripts/dev.ts",
+    "start": "node scripts/start.ts",
+    "tunnel": "node scripts/tunnel.ts",
+    "backup": "node scripts/backup.ts",
+    "restore": "node scripts/restore.ts",
     "health": "node scripts/health.ts",
     "db:generate": "pnpm --filter @dropslop/db generate",
     "services:stop": "docker compose down",
     "typecheck": "pnpm -r --parallel typecheck && tsc --noEmit",
-    "test": "pnpm -r --parallel test",
+    "test": "pnpm -r --parallel test && node --test \"scripts/*.test.ts\"",
     "benchmark": "pnpm --filter @dropslop/worker benchmark"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1198.0",
     "@dropslop/config": "workspace:*",
     "@dropslop/db": "workspace:*",
-    "@dropslop/services": "workspace:*"
+    "@dropslop/services": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "tar-stream": "^3.3.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/tar-stream": "^3.1.5",
     "typescript": "^7.1.2"
   }
 }

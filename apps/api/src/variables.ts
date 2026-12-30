@@ -1,11 +1,13 @@
 import { type Db, environmentVariables, projects } from "@dropslop/db";
 import { type Vault, variableContext } from "@dropslop/services";
-import { and, count, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 const MAX_VARIABLES = 100;
 const MAX_VALUE_LENGTH = 32_768;
+/** For all variables of a project. The worker looks for each of them in every line of a log. */
+const MAX_TOTAL_BYTES = 64 * 1024;
 
 /** The build container needs its own values for these. */
 const RESERVED = new Set([
@@ -29,7 +31,10 @@ export function variableRoutes(app: FastifyInstance, db: Db, vault: Vault) {
 
   async function findProject(request: FastifyRequest) {
     const { slug } = request.params as { slug: string };
-    const [project] = await db.select({ id: projects.id }).from(projects).where(eq(projects.slug, slug));
+    const [project] = await db
+      .select({ id: projects.id })
+      .from(projects)
+      .where(and(eq(projects.slug, slug), eq(projects.ownerId, request.userId)));
     return project;
   }
   const notFound = (reply: FastifyReply) => reply.code(404).send({ error: "Project not found" });
@@ -52,22 +57,32 @@ export function variableRoutes(app: FastifyInstance, db: Db, vault: Vault) {
     const project = await findProject(request);
     if (!project) return notFound(reply);
 
-    const [others] = await db
-      .select({ count: count() })
-      .from(environmentVariables)
-      .where(and(eq(environmentVariables.projectId, project.id), ne(environmentVariables.name, name.data)));
-    if ((others?.count ?? 0) >= MAX_VARIABLES) {
-      return reply.code(400).send({ error: `A project can have at most ${MAX_VARIABLES} variables` });
-    }
-
     const encryptedValue = vault.encrypt(body.data.value, variableContext(project.id, name.data));
-    await db
-      .insert(environmentVariables)
-      .values({ projectId: project.id, name: name.data, encryptedValue })
-      .onConflictDoUpdate({
-        target: [environmentVariables.projectId, environmentVariables.name],
-        set: { encryptedValue, updatedAt: new Date() },
-      });
+    const problem = await db.transaction(async (tx) => {
+      // One change at a time, so that requests at the same moment cannot pass the limits together.
+      await tx.select().from(projects).where(eq(projects.id, project.id)).for("update");
+      const [others] = await tx
+        .select({
+          count: sql`count(*)`.mapWith(Number),
+          // Base64 makes values a third larger.
+          bytes: sql`coalesce(sum(length(${environmentVariables.encryptedValue})) * 3 / 4, 0)`.mapWith(Number),
+        })
+        .from(environmentVariables)
+        .where(and(eq(environmentVariables.projectId, project.id), ne(environmentVariables.name, name.data)));
+      if ((others?.count ?? 0) >= MAX_VARIABLES) return `A project can have at most ${MAX_VARIABLES} variables`;
+      if ((others?.bytes ?? 0) + (encryptedValue.length * 3) / 4 > MAX_TOTAL_BYTES) {
+        return `The variables of a project can have at most ${MAX_TOTAL_BYTES / 1024} KB in total`;
+      }
+      await tx
+        .insert(environmentVariables)
+        .values({ projectId: project.id, name: name.data, encryptedValue })
+        .onConflictDoUpdate({
+          target: [environmentVariables.projectId, environmentVariables.name],
+          set: { encryptedValue, updatedAt: new Date() },
+        });
+      return null;
+    });
+    if (problem) return reply.code(400).send({ error: problem });
     return reply.code(204).send();
   });
 

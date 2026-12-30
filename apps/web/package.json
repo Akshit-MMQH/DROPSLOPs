@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@dropslop/config": "workspace:*",
+    "@dropslop/services": "workspace:*",
     "@fontsource/barlow-semi-condensed": "^6.0.1",
     "@fontsource/jetbrains-mono": "^6.0.1",
     "next": "^16.5.3",
@@ -19,7 +20,6 @@
   },
   "devDependencies": {
     "@dropslop/api": "workspace:*",
-    "@dropslop/services": "workspace:*",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

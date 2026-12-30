@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { apiGet } from "../../../api";
 import { AutoRefresh } from "../../../components/auto-refresh";
+import { DeleteProject } from "../../../components/delete-project";
 import { DeployButton } from "../../../components/deploy-button";
 import { extentOf, MiniTrack } from "../../../components/mini-track";
 import { Status } from "../../../components/status";
@@ -79,6 +80,7 @@ export default async function ProjectPage({ params }: Props) {
       )}
 
       <Variables slug={project.slug} variables={variables} />
+      <DeleteProject slug={project.slug} name={name} />
     </>
   );
 }
