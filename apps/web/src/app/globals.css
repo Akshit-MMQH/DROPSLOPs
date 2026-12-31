@@ -1,46 +1,107 @@
+/*
+ * The page is a press: letters, text and panels arrive loose and lock into place. Sections alternate between
+ * black and off-white, and amber only ever means one thing: this is live.
+ */
+/* Until the fonts arrive, system fonts stand in for them. They get the same widths, measured letter by letter, so that
+   no line breaks at another place and nothing moves. */
+@font-face {
+  ascent-override: 80%;
+  descent-override: 20.8%;
+  font-family: "Wide stand-in";
+  font-weight: 200 500;
+  line-gap-override: 0%;
+  size-adjust: 120.4%;
+  src: local("Arial"), local("Roboto");
+}
+@font-face {
+  ascent-override: 76.5%;
+  descent-override: 19.8%;
+  font-family: "Wide stand-in";
+  font-weight: 600 900;
+  line-gap-override: 0%;
+  size-adjust: 126%;
+  src: local("Arial Bold"), local("Roboto Bold");
+}
+@font-face {
+  ascent-override: 96%;
+  descent-override: 24.8%;
+  font-family: "Mono stand-in";
+  font-weight: 100 700;
+  line-gap-override: 0%;
+  size-adjust: 109.1%;
+  src: local("Consolas");
+}
+@property --cut {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 14px;
+}
 :root {
-  --bg: #171614;
-  --raised: #211f1b;
-  --bar: #3a352b;
-  --line: #35322d;
-  --edge: #6b6458;
-  --dim: #a59f92;
-  --text: #ece7dc;
-  /* The one accent: what is happening now, what is selected, and the main action. */
-  --accent: #f2a93b;
-  --on-accent: #1b1407;
-  /* Only for failures. */
-  --bad: #ee7462;
-  --sans: "Barlow Semi Condensed", "Arial Narrow", sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --black: #000;
+  --white: #f4f4f4;
+  --grey: #c8c8ca;
+  --ink: #32364a;
+  --amber: #f2a93b;
+  --bar: 3.5rem;
+  --edge: clamp(1rem, 1.6vw, 2.25rem);
+  --cut: 14px;
+  --snap: cubic-bezier(0.2, 0.75, 0.15, 1);
+  background: var(--black);
+  scroll-padding-top: calc(var(--bar) + 1rem);
+}
+body,
+.dark {
+  --ground: var(--black);
+  --raised: #101116;
+  --text: var(--white);
+  --soft: var(--grey);
+  --faint: #9a9ca6;
+  --line: #5c5e66;
+  --hair: #1c1d21;
+  /* The first four stages, as dark as their part of the block. */
+  --clone: #32364a;
+  --install: #5b5f73;
+  --build: #8d90a0;
+  --upload: #c8c8ca;
   color-scheme: dark;
+}
+.light {
+  --ground: var(--white);
+  --raised: #e6e6e9;
+  --text: var(--black);
+  --soft: var(--ink);
+  --faint: #5a5e70;
+  --line: #858899;
+  --hair: #dcdde2;
+  --clone: #32364a;
+  --install: #666a7f;
+  --build: #9396a5;
+  --upload: #b7b8c1;
+  color-scheme: light;
 }
 
 * {
   box-sizing: border-box;
 }
 body {
-  background: var(--bg);
+  background: var(--ground);
   color: var(--text);
-  font: 17px/1.45 var(--sans);
-  font-variant-numeric: tabular-nums;
+  font: 400 1.0625rem/1.5 var(--sans);
   margin: 0;
-}
-main {
-  margin: 0 auto;
-  max-width: 1320px;
-  padding: 2rem 1.5rem 4rem;
+  text-size-adjust: 100%;
 }
 main:focus {
   outline: none;
 }
 h1,
 h2,
+h3,
 p,
 dl,
 dd,
 ul,
-ol {
+ol,
+figure {
   margin: 0;
   padding: 0;
 }
@@ -48,35 +109,34 @@ ul,
 ol {
   list-style: none;
 }
-h1 {
-  font-size: 2rem;
-  font-weight: 500;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-h2 {
-  font-size: 1.15rem;
-  font-weight: 600;
+img,
+svg,
+canvas,
+iframe {
+  display: block;
 }
 a {
   color: inherit;
-  text-decoration-color: var(--edge);
-  text-underline-offset: 0.2em;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
 }
 a:hover {
   text-decoration-color: currentColor;
 }
-h1 a {
-  text-decoration: none;
+b,
+strong {
+  font-weight: 700;
 }
-.mono,
 code {
-  font-family: var(--mono);
-  font-size: 0.88em;
+  font: 0.94em var(--mono);
 }
 :focus-visible {
   outline: 2px solid var(--text);
-  outline-offset: 2px;
+  outline-offset: 3px;
+}
+[hidden] {
+  display: none !important;
 }
 .sr-only {
   clip-path: inset(50%);
@@ -87,881 +147,928 @@ code {
   width: 1px;
 }
 
-/* Controls */
-button,
-.button,
-select,
-input:not([type="range"]) {
-  background: none;
-  border: 1px solid var(--edge);
-  border-radius: 2px;
-  color: inherit;
-  font: inherit;
-  min-height: 2.5rem;
-  padding: 0.3rem 0.9rem;
-}
-button,
-.button {
-  align-items: center;
-  cursor: pointer;
-  display: inline-flex;
-  text-decoration: none;
-  white-space: nowrap;
-}
-button:hover:not(:disabled),
-.button:hover {
-  background: var(--raised);
-}
-button:disabled {
-  color: var(--dim);
-  cursor: default;
-}
-select {
-  background: var(--bg);
-}
-.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-button.primary:hover:not(:disabled),
-.button.primary:hover {
-  background: #ffbd5a;
-}
-button.primary:disabled {
-  background: var(--bar);
-  border-color: var(--bar);
+/* Sections */
+.part {
+  --above: clamp(5.5rem, 11cqi, 10rem);
+  --below: clamp(4.5rem, 9vw, 8.5rem);
+  background: var(--ground);
   color: var(--text);
+  container-type: inline-size;
+  isolation: isolate;
+  overflow: clip;
+  padding: 0 var(--edge) var(--below);
+  position: relative;
+  /* A link to a section ends at its top edge, because it brings its own ground for the menu. */
+  scroll-margin-top: calc(-1 * var(--bar) - 1rem);
 }
-button.plain {
-  border-color: transparent;
+/* Not a padding, because the strip below has to start at the very top. */
+.part > :first-child:not(.still, .press),
+.part > :is(.still, .press):first-child + * {
+  margin-top: var(--above);
 }
-[role="alert"]:not(div) {
-  color: var(--bad);
+/* Solid ground under the menu, so that no headline ever shows behind it. It leaves together with its section. */
+.part::before {
+  background: var(--ground);
+  content: "";
+  display: block;
+  height: var(--bar);
+  margin: 0 calc(-1 * var(--edge)) calc(-1 * var(--bar));
+  position: sticky;
+  top: 0;
+  transition: opacity 0.3s;
+  z-index: 9;
+}
+/* The first picture has a clear view up to the edge, until you scroll. */
+[data-top] section.part:first-of-type::before {
+  opacity: 0;
+}
+/* Four columns, which everything on the page stands on. */
+.part::after {
+  background: linear-gradient(90deg, var(--hair) 1px, transparent 1px) 0 0 / 25% 100%;
+  border-right: 1px solid var(--hair);
+  content: "";
+  inset: 0 var(--edge);
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+.columns {
+  display: grid;
+  gap: 2.5rem 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.columns > * {
+  padding-right: 1.5rem;
 }
 
-/* Frame */
-.topbar {
-  align-items: center;
-  border-bottom: 1px solid var(--line);
-  display: flex;
-  justify-content: space-between;
-  padding: 0.35rem 1.5rem;
+/* Type */
+.headline {
+  --size: min(100cqi / var(--em), var(--most, max(9rem, 27vh)));
+  font: 300 var(--size) / 0.86 var(--wide);
+  letter-spacing: -0.055em;
+  /* Large letters have more air on their left than small ones. */
+  margin-left: -0.045em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
-.brand {
-  font-weight: 600;
-  text-decoration: none;
+.headline .line,
+.headline .phrase {
+  display: block;
 }
-.topbar nav[hidden] {
-  display: none;
+.headline .phrase {
+  display: inline-block;
 }
-.topbar nav {
-  align-items: center;
-  display: flex;
-  gap: 0.25rem;
+.headline i {
+  font-style: normal;
+  position: relative;
 }
-.topbar nav > * {
-  color: var(--dim);
-  padding: 0.6rem;
-  text-decoration: none;
+.headline.wrap {
+  /* A little less than the full width, or rounding could push the last word into a new line. */
+  --size: clamp(var(--least, 2.5rem), 99.5cqi / var(--em), var(--most, 9rem));
+  line-height: 0.92;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
-.topbar nav > form {
-  padding: 0;
+.headline.wrap .phrase {
+  display: inline;
 }
-.topbar nav > form button {
-  color: inherit;
-  padding: 0.6rem;
+.title {
+  font: 400 clamp(1.4rem, 1.1rem + 1.1vw, 2.1rem) / 1.05 var(--wide);
+  letter-spacing: -0.035em;
+  text-transform: uppercase;
 }
-.topbar nav > *:hover,
-.topbar nav > [aria-current] {
-  color: var(--text);
+.text {
+  color: var(--soft);
+  max-width: 34rem;
+  text-wrap: pretty;
 }
-.skip {
-  background: var(--accent);
-  color: var(--on-accent);
-  left: 1rem;
-  padding: 0.6rem 1rem;
+.text + .text {
+  margin-top: 1rem;
+}
+.label,
+.mono {
+  font: 400 0.8125rem/1.35 var(--mono);
+  text-transform: uppercase;
+}
+.mono {
+  text-transform: none;
+}
+.faint {
+  color: var(--faint);
+}
+
+/* Letters resolve from noise, from left to right. The style sheet does it alone, so it also runs while the page is
+   still loading its code. Each letter knows its place, and the last one is done after 0.9 seconds. */
+.headline i {
+  --time: calc(min(var(--i) * 26ms, 720ms) + 150ms);
+}
+.headline i::before,
+.headline i::after {
+  content: attr(data-a);
+  font-weight: 300;
+  left: 0;
   position: absolute;
-  top: -4rem;
-  z-index: 2;
+  right: 0;
+  text-align: center;
+  visibility: hidden;
 }
-.skip:focus {
-  top: 0.5rem;
+.headline i::after {
+  content: attr(data-b);
 }
-dialog {
-  background: var(--raised);
-  border: 1px solid var(--edge);
-  border-radius: 2px;
+.headline .stop {
+  color: var(--amber);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .headline i {
+    animation: resolve var(--time) step-end backwards;
+  }
+  .headline i::before {
+    animation: noise var(--time) step-end backwards;
+  }
+  .headline i::after {
+    animation: noise-between var(--time) step-end backwards;
+  }
+  .sharpen {
+    animation: sharpen 0.8s var(--snap) backwards;
+  }
+  [data-waiting] .line {
+    visibility: hidden;
+  }
+  [data-waiting] i,
+  [data-waiting] i::before,
+  [data-waiting] i::after,
+  .sharpen[data-waiting] {
+    animation: none;
+  }
+  .sharpen[data-waiting]:not(:focus-within) {
+    filter: blur(12px);
+    opacity: 0;
+  }
+}
+@keyframes resolve {
+  from {
+    -webkit-text-fill-color: transparent;
+  }
+}
+@keyframes noise {
+  0%,
+  40%,
+  80% {
+    -webkit-text-fill-color: var(--text);
+    visibility: visible;
+  }
+  20%,
+  60% {
+    visibility: hidden;
+  }
+}
+@keyframes noise-between {
+  0%,
+  40%,
+  80% {
+    visibility: hidden;
+  }
+  20%,
+  60% {
+    -webkit-text-fill-color: var(--text);
+    visibility: visible;
+  }
+}
+@keyframes sharpen {
+  from {
+    filter: blur(12px);
+    opacity: 0;
+  }
+}
+
+/* Buttons and everything else with one corner cut off. The shape is drawn behind the element, so that the outline
+   for the keyboard stays whole. */
+button,
+.button {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  cursor: pointer;
+  font: 500 0.8125rem/1.2 var(--mono);
+  padding: 0;
+  text-align: left;
+  text-transform: uppercase;
+}
+.button {
+  align-items: center;
   color: var(--text);
-  max-width: 28rem;
-  padding: 1.5rem;
-  width: calc(100% - 2rem);
-}
-dialog::backdrop {
-  background: rgb(0 0 0 / 0.6);
-}
-dialog dl {
-  margin: 1rem 0 1.25rem;
-}
-dialog dl div {
-  display: grid;
-  grid-template-columns: 6rem 1fr;
-  padding: 0.3rem 0;
-}
-kbd {
-  font: 0.85em var(--mono);
-}
-.heading {
-  align-items: end;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem 2rem;
+  display: inline-flex;
+  gap: 1.5rem;
+  isolation: isolate;
   justify-content: space-between;
-  margin-bottom: 1.75rem;
+  min-height: 3rem;
+  padding: 0.5rem 1.6rem 0.5rem 1rem;
+  position: relative;
+  text-decoration: none;
+  touch-action: manipulation;
+  white-space: nowrap;
 }
-.sub {
-  color: var(--dim);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.1rem 1.25rem;
-  margin-top: 0.35rem;
+.button::before,
+.cut::before {
+  background: linear-gradient(135deg, transparent calc(100% - var(--cut) * 0.7071 - 1px), var(--line) 0) border-box;
+  border: 1px solid var(--line);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  transition:
+    --cut 0.35s var(--snap),
+    background-color 0.15s;
+  z-index: -1;
+}
+.button.primary {
+  color: var(--ground);
+}
+.button.primary::before {
+  background: var(--text);
+  border-color: var(--text);
+}
+/* A cube, which drops into place when you are about to press. */
+.button.primary::after {
+  background: currentColor;
+  content: "";
+  height: 0.5rem;
+  margin: 0 0 1.1rem;
+  transition: margin 0.35s var(--snap);
+  width: 0.5rem;
+}
+.button:hover:not(:disabled)::before {
+  --cut: 24px;
+}
+.button.primary:hover:not(:disabled)::after,
+.button.primary:focus-visible::after {
+  margin: 0.7rem 0 0;
+}
+.button:hover:not(:disabled, .primary) {
+  color: var(--ground);
+}
+.button:hover:not(:disabled, .primary)::before {
+  background-color: var(--text);
+  border-color: var(--text);
+}
+.button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.plain {
+  align-items: center;
+  display: inline-flex;
+  min-height: 3rem;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 0.35em;
+}
+.plain:hover {
+  text-decoration-color: currentColor;
 }
 .buttons {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
+  gap: 0.6rem 0.75rem;
 }
-.deploy {
-  align-items: center;
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
+.buttons .plain {
+  padding-inline: 0.5rem;
 }
-.lead {
-  color: var(--dim);
-  margin: 0.6rem 0 1.5rem;
-  max-width: 60ch;
-}
-.note {
-  color: var(--dim);
-  font-size: 0.93rem;
-  margin-top: 1rem;
-}
-.narrow {
-  margin: 0 auto;
-  max-width: 34rem;
-}
-.empty {
-  padding-top: 12vh;
-}
-.empty > p[role="alert"] {
-  margin-bottom: 1.25rem;
+.cut {
+  isolation: isolate;
+  position: relative;
 }
 
-/* Status. The word carries the meaning; the mark in front only helps to scan. */
-.status {
+/* Fields */
+.field {
+  isolation: isolate;
+  position: relative;
+}
+.field label {
+  color: var(--faint);
+  display: block;
+  font: 400 0.75rem/1.3 var(--mono);
+  padding: 0.7rem 1rem 0;
+  text-transform: uppercase;
+}
+.field label span {
+  text-transform: none;
+}
+.field input,
+.field textarea {
+  background: none;
+  border: 0;
   color: var(--text);
+  display: block;
+  field-sizing: content;
+  font: 400 1rem/1.4 var(--mono);
+  max-height: 16rem;
+  min-height: 2.4rem;
+  min-width: 100%;
+  outline: none;
+  padding: 0.35rem 1rem 0.7rem;
+  resize: vertical;
+  width: 100%;
+}
+.field::before {
+  background: var(--ground);
+  border: 1px solid var(--line);
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+.field:hover::before {
+  border-color: var(--soft);
+}
+.field:focus-within::before {
+  border-color: var(--text);
+  outline: 2px solid var(--text);
+  outline-offset: -1px;
+}
+.field ::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+[role="alert"]:not(div) {
+  color: var(--text);
+}
+/* Failures have no color of their own, because amber is taken. They get a mark and a solid label instead. */
+p[role="alert"],
+span[role="alert"] {
+  border-left: 3px solid var(--text);
+  display: block;
+  font-weight: 500;
+  padding: 0.1rem 0 0.1rem 0.9rem;
+  scroll-margin-bottom: 1.5rem;
+}
+details summary {
+  cursor: pointer;
+  font: 500 0.8125rem/1.35 var(--mono);
+  list-style: none;
+  text-transform: uppercase;
+}
+details summary::-webkit-details-marker {
+  display: none;
+}
+details summary::before {
+  content: "+";
+  display: inline-block;
+  width: 1.3em;
+}
+details[open] summary::before {
+  content: "−";
+}
+
+/* Status. The word carries the meaning, and the mark in front helps to scan. */
+.status {
+  align-items: center;
+  display: inline-flex;
+  font: 500 0.8125rem/1.35 var(--mono);
+  gap: 0.6em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 .status::before {
-  background: var(--edge);
+  border: 1.5px solid currentColor;
   content: "";
-  display: inline-block;
-  height: 0.6em;
-  margin-right: 0.5em;
-  width: 0.6em;
+  flex: none;
+  height: 0.62rem;
+  width: 0.62rem;
 }
-.status.live::before,
+.status.live::before {
+  background: var(--amber);
+  border-color: var(--amber);
+}
+.light .status.live::before {
+  border-color: var(--black);
+}
 .status.building::before,
 .status.deploying::before {
-  background: var(--accent);
-}
-.status.building::before,
-.status.deploying::before {
-  animation: blink 1.6s steps(2, jump-none) infinite;
+  animation: blink 1.4s steps(2, jump-none) infinite;
+  background: currentColor;
 }
 .status.failed {
-  color: var(--bad);
+  background: var(--text);
+  color: var(--ground);
+  padding: 0.1em 0.55em 0.1em 0.45em;
 }
 .status.failed::before {
-  background: var(--bad);
+  background:
+    linear-gradient(45deg, transparent 44%, currentColor 0 56%, transparent 0),
+    linear-gradient(-45deg, transparent 44%, currentColor 0 56%, transparent 0);
+  border: 0;
+  height: 0.75rem;
+  width: 0.75rem;
 }
 @keyframes blink {
+  to {
+    background: transparent;
+  }
+}
+.stamp {
+  display: inline-block;
+  height: 1rem;
+  vertical-align: -0.12em;
+  width: 1.75rem;
+}
+
+/* The stages of a build, as long as they took and as dark as in the block */
+.stagebar {
+  display: block;
+  height: 1.1rem;
+  position: relative;
+}
+.stagebar i {
+  border-right: 2px solid var(--ground);
+  height: 100%;
+  min-width: 3px;
+  position: absolute;
+}
+i.clone {
+  background: var(--clone);
+}
+i.install {
+  background: var(--install);
+}
+i.build {
+  background: var(--build);
+}
+i.upload {
+  background: var(--upload);
+}
+i.activate {
+  background: var(--amber);
+}
+.stagebar .running {
+  background: var(--text);
+}
+/* What a stage left behind when it failed */
+.stagebar .failed {
+  background: repeating-linear-gradient(-45deg, var(--text) 0 2px, transparent 0 6px);
+  border: 1px solid var(--text);
+}
+
+/* Menu bar. White, and blended with what is behind it: black on off-white, white on black. */
+.bar {
+  align-items: center;
+  color: #fff;
+  display: flex;
+  height: var(--bar);
+  inset: 0 0 auto;
+  justify-content: space-between;
+  mix-blend-mode: difference;
+  padding: 0 var(--edge);
+  pointer-events: none;
+  position: fixed;
+  z-index: 20;
+}
+.bar > * {
+  pointer-events: auto;
+}
+.bar :focus-visible {
+  outline-color: #fff;
+}
+.logo {
+  height: 1.75rem;
+  left: var(--edge);
+  pointer-events: none;
+  position: fixed;
+  top: calc((var(--bar) - 1.75rem) / 2);
+  width: 1.75rem;
+  z-index: 21;
+}
+.brand {
+  align-items: center;
+  display: flex;
+  font: 700 0.9375rem/1 var(--wide);
+  height: 2.5rem;
+  letter-spacing: -0.03em;
+  padding: 0 0.5rem 0 2.35rem;
+  text-decoration: none;
+}
+.bar nav {
+  display: flex;
+  gap: clamp(1rem, 2vw, 2rem);
+  margin-right: 0.9rem;
+}
+.bar nav a,
+.bar nav button,
+.bar .open {
+  align-items: center;
+  display: flex;
+  font: 500 0.8125rem/1 var(--mono);
+  height: 2.5rem;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+.bar nav a::before {
+  background: currentColor;
+  content: "";
+  height: 0.4rem;
+  margin-right: 0.55rem;
+  scale: 0;
+  transition: scale 0.25s var(--snap);
+  width: 0.4rem;
+}
+.bar nav a:hover::before,
+.bar nav a[aria-current]::before {
+  scale: 1;
+}
+.bar nav button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.35em;
+}
+.bar .open {
+  display: none;
+  justify-content: flex-end;
+  min-width: 4rem;
+}
+/* Over the light in the first picture, blending would turn white into grey. Every page starts black anyway. */
+[data-top] :is(.bar, .gauge) {
+  mix-blend-mode: normal;
+}
+.skip {
+  background: var(--white);
+  color: var(--black);
+  font: 500 0.8125rem/1 var(--mono);
+  left: 1rem;
+  padding: 1rem;
+  position: fixed;
+  text-transform: uppercase;
+  top: -5rem;
+  z-index: 30;
+}
+.skip:focus {
+  top: 0.4rem;
+}
+dialog {
+  background: var(--ground);
+  border: 0;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 28px), calc(100% - 28px) 100%, 0 100%);
+  color: var(--text);
+  max-width: 32rem;
+  padding: 2rem;
+  width: calc(100% - 2rem);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.78);
+}
+dialog h2 {
+  font: 400 1.6rem/1 var(--wide);
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+}
+dialog dl {
+  border-top: 1px solid var(--line);
+  margin: 1.5rem 0;
+}
+dialog dl div {
+  border-bottom: 1px solid var(--hair);
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  padding: 0.55rem 0;
+}
+kbd {
+  font: 500 0.875rem var(--mono);
+}
+.menu {
+  clip-path: none;
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  padding: 0 var(--edge) 2rem;
+  width: 100%;
+}
+.menu[open] {
+  display: flex;
+  flex-direction: column;
+}
+.menu form:first-child {
+  align-self: flex-end;
+}
+.menu nav {
+  display: grid;
+  margin: auto 0;
+}
+.menu nav a {
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  display: flex;
+  font: 300 clamp(2rem, 11.5vw, 5rem) / 1 var(--wide);
+  gap: 1rem;
+  letter-spacing: -0.055em;
+  padding: 1.4rem 0;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+.menu nav a:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.menu nav a[aria-current] {
+  font-weight: 700;
+}
+.menu nav span {
+  font: 400 0.8125rem var(--mono);
+  letter-spacing: 0;
+  width: 2rem;
+}
+.menu form button {
+  min-height: 3rem;
+  text-decoration: underline;
+  text-underline-offset: 0.35em;
+}
+
+/* Where you are on a long page */
+.gauge {
+  color: #fff;
+  inset: 0;
+  mix-blend-mode: difference;
+  pointer-events: none;
+  position: fixed;
+  z-index: 20;
+}
+.gauge p {
+  font: 500 0.8125rem/1 var(--mono);
+  left: 50%;
+  position: absolute;
+  text-transform: uppercase;
+  top: 1.05rem;
+  translate: -50%;
+  white-space: nowrap;
+}
+.gauge p span {
+  margin-left: 0.8em;
+}
+.gauge ol {
+  display: grid;
+  grid-template-columns: repeat(var(--parts), 1fr);
+  left: 50%;
+  position: absolute;
+  top: 2.05rem;
+  translate: -50%;
+  width: clamp(12rem, 22vw, 20rem);
+}
+.gauge a {
+  display: block;
+  padding: 0.35rem 1px;
+  pointer-events: auto;
+}
+.gauge a::before {
+  background: linear-gradient(90deg, #fff calc(var(--done, 0) * 100%), #6a6a6a 0);
+  content: "";
+  display: block;
+  height: 3px;
+  transition: height 0.2s var(--snap);
+}
+.gauge a:hover::before {
+  height: 7px;
+}
+.gauge a:focus-visible {
+  outline-color: #fff;
+  outline-offset: 0;
+}
+/* Another page is on its way. Most arrive before this shows up. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-going] .bar::after {
+    animation: pass 1.1s 0.25s linear infinite backwards;
+    background: #fff;
+    content: "";
+    height: 0.4rem;
+    left: 0;
+    position: absolute;
+    top: 0;
+    width: 0.4rem;
+  }
+}
+@keyframes pass {
   from {
+    left: 0;
+    opacity: 0;
+  }
+  1% {
     opacity: 1;
   }
   to {
-    opacity: 0.25;
+    left: 100%;
+    opacity: 1;
   }
 }
-
-/* Lists */
-.rows {
-  border-top: 1px solid var(--line);
-  margin-top: 0.75rem;
-}
-.rows li {
-  align-items: center;
-  border-bottom: 1px solid var(--line);
-  display: grid;
-  gap: 0.25rem 2rem;
-  grid-template-columns: minmax(10rem, 1.1fr) 2fr minmax(9rem, auto) 3rem;
-  padding: 0.85rem 0;
-  position: relative;
-}
-.rows li:hover {
-  background: var(--raised);
-  box-shadow:
-    -0.75rem 0 var(--raised),
-    0.75rem 0 var(--raised);
-}
-.who,
-.state {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.who > span,
-.state time {
-  color: var(--dim);
-  font-size: 0.93rem;
-}
-.who > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cover {
-  font-size: 1.1rem;
-  font-weight: 500;
-  text-decoration: none;
-}
-.cover.mono {
-  font-size: 0.95rem;
-}
-/* The whole row is the link, except for what is lifted above it. */
-.cover::after {
-  content: "";
-  inset: 0;
-  position: absolute;
-}
-.cover:focus-visible {
-  outline: none;
-}
-.cover:focus-visible::after {
-  outline: 2px solid var(--text);
-}
-.visit a {
-  padding: 0.6rem 0;
-  position: relative;
-  z-index: 1;
-}
-.reason {
-  color: var(--dim);
-  font-size: 0.93rem;
-  grid-column: 2 / -1;
-}
-.run {
-  align-items: center;
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: 1fr 5.5rem;
-}
-.mini {
-  height: 1.1rem;
-  position: relative;
-}
-.mini i {
-  background: var(--bar);
-  border-left: 1px solid var(--edge);
-  height: 100%;
-  min-width: 2px;
-  position: absolute;
-}
-.mini i.running,
-.mini i.activate {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.mini i.failed {
-  background: var(--bad);
-  border-color: var(--bad);
-}
-.mini-label:first-child {
-  color: var(--dim);
-}
-
-/* New project */
-.new {
-  display: flex;
-  flex-direction: column;
-}
-.new label {
-  font-weight: 500;
-  margin-bottom: 0.3rem;
-}
-.new label span {
-  color: var(--dim);
-  font-weight: 400;
-}
-.new input {
-  font: 0.95rem var(--mono);
-  margin-bottom: 1.25rem;
-  min-height: 3rem;
-}
-.new input::placeholder {
-  color: #8c8678;
-}
-.new input[aria-invalid] {
-  border-color: var(--bad);
-}
-.new p {
-  margin-bottom: 1.25rem;
-}
-.new button {
-  align-self: start;
-  min-height: 3rem;
-  padding-inline: 1.5rem;
-}
-
-/* Environment variables */
-.variables {
-  margin-top: 3.5rem;
-  max-width: 60rem;
-}
-.variables .lead {
-  margin: 0.25rem 0 1rem;
-}
-.variables h3 {
-  font-size: 1rem;
-  font-weight: 600;
-  margin: 0;
-}
-.warning {
-  border-left: 3px solid var(--accent);
-  margin-bottom: 1.25rem;
-  padding: 0.1rem 0 0.1rem 1rem;
-}
-.warning p {
-  max-width: 70ch;
-}
-.variables .none {
-  border-block: 1px solid var(--line);
-  color: var(--dim);
-  padding: 0.85rem 0;
-}
-.variables .rows li {
-  grid-template-columns: minmax(10rem, 1fr) auto auto;
-}
-.variables .rows li:hover {
-  background: none;
-  box-shadow: none;
-}
-.variables .saved {
-  color: var(--dim);
-}
-.variables .who .public {
-  color: var(--accent);
-}
-.variables .new {
-  align-items: end;
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: 1fr 1.6fr auto;
-  margin: 1.5rem 0 0.75rem;
-}
-.variables .new button {
-  align-self: end;
-  justify-content: center;
-}
-.variables .new input,
-.variables .new textarea {
-  display: block;
-  margin: 0;
-  width: 100%;
-}
-textarea {
-  background: none;
-  border: 1px solid var(--edge);
-  border-radius: 2px;
-  color: inherit;
-  field-sizing: content;
-  font: 0.95rem var(--mono);
-  max-height: 16rem;
-  min-height: 3rem;
-  padding: 0.75rem 0.9rem;
-  resize: vertical;
-}
-.new label {
-  display: block;
-}
-.hint {
-  margin-bottom: 0.75rem;
-  max-width: 70ch;
-}
-button.danger {
-  border-color: var(--bad);
-  color: var(--bad);
-}
-
-/* Deployment */
-.deployment .heading {
-  margin-bottom: 1rem;
-}
-.clock {
-  font-size: 3.1rem;
-  font-weight: 500;
-  line-height: 1;
-  text-align: right;
-}
-.clock small {
-  font-size: 1.5rem;
-}
-.clock span {
-  color: var(--dim);
-  font-size: 1.05rem;
-  font-weight: 400;
-  margin-left: 0.5rem;
-}
-.failure {
-  border-left: 3px solid var(--bad);
-  margin: 0 0 1rem;
-  padding: 0.2rem 0 0.2rem 1rem;
-}
-.failure h2 {
-  color: var(--bad);
-}
-.failure p {
-  overflow-wrap: anywhere;
-}
-.scope {
-  position: relative;
-}
+/* Visible on both grounds and on every picture, so it does not have to be blended. */
 .ruler {
-  border-bottom: 1px solid var(--line);
-  color: var(--dim);
-  font-size: 0.88rem;
-  height: 2.4rem;
-  overflow: hidden;
-  position: relative;
+  background: repeating-linear-gradient(#7b7d88 0 1px, transparent 1px calc((100% - 1px) / 50)) right / 0.3rem 100% no-repeat;
+  bottom: 0.75rem;
+  pointer-events: none;
+  position: fixed;
+  right: 0;
+  top: calc(var(--bar) + 0.75rem);
+  width: 2rem;
+  z-index: 19;
 }
-.ruler span {
-  bottom: 0;
-  padding-bottom: 0.55rem;
+.ruler::before {
+  background: var(--black);
+  color: var(--white);
+  content: counter(percent);
+  counter-reset: percent var(--percent, 0);
+  font: normal 500 0.75rem/1 var(--mono);
+  padding: 0.2rem 0.25rem;
   position: absolute;
-  transform: translateX(-50%);
-  white-space: nowrap;
+  right: 0;
+  top: calc(var(--at, 0) * 100%);
+  translate: 0 -50%;
 }
-.ruler span::after {
-  background: var(--edge);
-  bottom: 0;
-  content: "";
-  height: 0.4rem;
-  left: 50%;
-  position: absolute;
-  width: 1px;
-}
-.track {
-  height: 4.75rem;
-  margin-top: 0.9rem;
-  position: relative;
-}
-.track-note {
-  align-items: center;
-  border: 1px dashed var(--line);
-  color: var(--dim);
-  display: flex;
-  height: 100%;
-  padding: 0 1rem;
-}
-.segment {
-  background: var(--bar);
-  border: 0;
-  border-left: 2px solid var(--accent);
-  border-radius: 0;
-  bottom: 0;
-  /* A hairline gap between neighbours, taken from the bar so the scale stays true. */
-  box-shadow: inset -1px 0 var(--bg);
-  container-type: inline-size;
-  display: block;
-  min-height: 0;
-  min-width: 3px;
-  overflow: hidden;
-  padding: 0;
-  position: absolute;
-  text-align: left;
-  top: 0;
-}
-.segment:hover:not(.selected, .running) {
-  background: #4a4437;
-}
-.segment.running,
-.segment.selected,
-.segment.activate {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.segment.failed {
-  background: repeating-linear-gradient(-45deg, #5b2d26 0 6px, #47241f 6px 12px);
-  border-color: var(--bad);
-  color: var(--text);
-}
-.segment.unrecorded {
-  min-width: 1.5rem;
-}
-.segment .label {
-  display: none;
-  padding: 0.5rem 0.6rem;
-  white-space: nowrap;
-}
-.segment .label b,
-.segment .label span {
-  display: block;
-  font-weight: 600;
-}
-.segment .label span {
-  font-weight: 400;
-}
-@container (min-width: 3.6rem) {
-  .segment .label {
-    display: block;
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.gauge a:hover, .gauge a:focus-visible, .footer a:hover) {
+    scroll-behavior: smooth;
   }
 }
-.ghost {
-  height: 1.6rem;
-  margin-top: 0.4rem;
-}
-.ghost .segment {
-  background: none;
-  border: 1px solid var(--edge);
-  box-shadow: none;
-  color: var(--dim);
-  font-size: 0.88rem;
-}
-.ghost .segment:hover {
-  background: none !important;
-}
-.ghost .segment .label {
-  padding: 0.05rem 0.5rem;
-}
-.uncached {
-  height: 1.6rem;
-  margin-top: 0.4rem;
-}
-.uncached .segment,
-.uncached .segment:hover {
-  background: none !important;
-  border: 1px dashed var(--edge);
-  box-shadow: none;
-  color: var(--text);
-  font-size: 0.88rem;
-}
-.uncached .segment .label {
-  padding: 0.05rem 0.5rem;
-}
-.readouts .cache {
-  font-size: 0.93rem;
-  grid-column: 1 / -1;
-}
-.playhead {
-  background: var(--text);
-  bottom: -0.35rem;
+
+/* The block of cubes */
+.press,
+.press canvas {
+  height: 100%;
+  inset: 0;
   pointer-events: none;
   position: absolute;
-  top: 2.4rem;
-  width: 1px;
-}
-.playhead::before {
-  border: 6px solid transparent;
-  border-top-color: var(--text);
-  content: "";
-  left: -5.5px;
-  position: absolute;
-  top: -2px;
-}
-/* Lies over the ruler. The thumb is wider than a point, so the control sticks out by half of it. */
-.scrubber {
-  appearance: none;
-  background: none;
-  cursor: ew-resize;
-  height: 2.75rem;
-  left: -9px;
-  margin: 0;
-  position: absolute;
-  top: 0;
-  touch-action: pan-y;
-  width: calc(var(--extent) + 18px);
-}
-.scrubber::-webkit-slider-thumb {
-  appearance: none;
-  background: var(--text);
-  border: 0;
-  border-radius: 1px;
-  height: 1.1rem;
-  margin-top: 1.5rem;
-  width: 18px;
-  clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 100%, 0 50%);
-}
-.scrubber::-moz-range-thumb {
-  background: var(--text);
-  border: 0;
-  border-radius: 1px;
-  height: 1.1rem;
-  width: 18px;
-  clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 100%, 0 50%);
-}
-.readouts {
-  border-block: 1px solid var(--line);
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  margin-top: 1.25rem;
-}
-.readouts li + li {
-  border-left: 1px solid var(--line);
-}
-.readouts button {
-  align-items: baseline;
-  border: 0;
-  column-gap: 0.6rem;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  height: 100%;
-  padding: 0.7rem 0.9rem;
-  text-align: left;
-  white-space: normal;
   width: 100%;
 }
-.readouts .name {
-  color: var(--dim);
+.press canvas {
+  opacity: 0;
+  transition: opacity 0.5s;
 }
-.readouts .value {
-  font-size: 1.15rem;
-  font-weight: 500;
+.press[data-state="ready"] canvas {
+  opacity: 1;
 }
-.readouts .none {
-  color: var(--dim);
-  font-size: 1rem;
-  font-weight: 400;
-}
-.readouts .change {
-  color: var(--dim);
-  font-size: 0.93rem;
-  grid-column: 1 / -1;
-}
-.readouts .slower {
-  color: var(--accent);
-}
-.readouts [aria-pressed="true"],
-.readouts [data-current] {
-  box-shadow: inset 0 2px var(--accent);
-}
-.readouts [aria-pressed="true"] .name,
-.readouts [data-current] .name {
-  color: var(--text);
-}
-.actions {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem 2rem;
-  justify-content: space-between;
-  padding: 1rem 0;
-}
-.comparison {
-  color: var(--dim);
-  flex: 1 1 22rem;
-}
-.comparison b {
-  color: var(--text);
-  font-weight: 500;
-}
-.connection {
-  padding-bottom: 1rem;
-}
-.panels {
-  display: grid;
-  gap: 1.5rem;
-}
-.panels.with-site {
-  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
-}
-.log-panel {
-  min-width: 0;
-  position: relative;
-}
-.log {
-  background: #100f0e;
-  border: 1px solid var(--line);
-  font: 13px/1.7 var(--mono);
-  font-variant-ligatures: none;
-  height: clamp(20rem, 56vh, 44rem);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 0.75rem 0;
-}
-.log-empty {
-  color: var(--dim);
-  padding: 0 1rem;
-}
-.group {
-  /* Skips drawing groups that are out of view. */
-  contain-intrinsic-size: auto 4400px;
-  content-visibility: auto;
-}
-.line {
-  display: grid;
-  gap: 0 1rem;
-  grid-template-columns: 2.6rem 4.4rem 3.6rem 1fr;
-  padding: 0 1rem;
-}
-.line > :not(.message) {
-  color: #8f897c;
-}
-.line .seq {
-  text-align: right;
-}
-.line .message {
-  color: #cdc7ba;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.line.system .message {
-  color: #fff;
-}
-.log[data-selected="clone"] [data-stage="clone"],
-.log[data-selected="install"] [data-stage="install"],
-.log[data-selected="build"] [data-stage="build"],
-.log[data-selected="upload"] [data-stage="upload"],
-.log[data-selected="activate"] [data-stage="activate"] {
-  background: #28241c;
-}
-.follow {
-  background: var(--raised);
-  bottom: 1rem;
+.press .stand {
   position: absolute;
-  right: 1.5rem;
 }
-.site {
+.press .stand img {
+  bottom: 0;
+  height: 112%;
+  left: 50%;
+  mask:
+    linear-gradient(90deg, transparent, #000 17% 83%, transparent) intersect,
+    linear-gradient(transparent, #000 17% 88%, transparent);
+  max-width: none;
+  position: absolute;
+  translate: -50%;
+}
+/* Without the amber */
+.press .stand .not-live {
+  filter: grayscale(1);
+}
+
+/* Pictures across the page */
+.still {
+  display: block;
+  margin-inline: calc(-1 * var(--edge));
+  position: relative;
+  z-index: -2;
+}
+.still img {
+  height: auto;
+  width: 100%;
+}
+
+/* A page that is one picture: sign in, not found, no answer */
+.scene {
+  --above: calc(var(--bar) + 1.1rem);
+  --below: 3rem;
   display: flex;
   flex-direction: column;
+  min-height: max(100svh, 36rem);
 }
-.site h2 {
-  font: 13px var(--mono);
-  overflow: hidden;
-  padding-bottom: 0.6rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.scene::before {
+  flex: none;
 }
-.site iframe {
-  background: #fff;
-  border: 1px solid var(--line);
-  flex: 1;
-  min-height: 20rem;
-  width: 100%;
+.scene .still {
+  inset: 0;
+  margin: 0;
+  position: absolute;
 }
-
-/* Loading */
-.skeleton {
-  animation: wait 1.8s ease-in-out infinite alternate;
+.scene .still img {
+  height: 100%;
+  object-fit: cover;
+}
+/* The door stands beside the headline, and the text on a wall without edges. */
+.door .still img {
+  mask: linear-gradient(35deg, rgb(0 0 0 / 0.12) 12%, #000 52%);
+  max-width: none;
+  width: 121%;
+}
+.scene .headline {
+  --most: max(9rem, 36vh);
+  margin-bottom: auto;
+}
+.scene > :last-child {
   display: grid;
-  gap: 1rem;
+  gap: 1.5rem;
+  justify-items: start;
+  margin-top: 4rem;
+  max-width: 30rem;
 }
-.skeleton i {
-  background: var(--raised);
+.scene .text {
+  color: var(--text);
 }
-@keyframes wait {
-  to {
-    opacity: 0.5;
-  }
+.scene .button {
+  min-height: 3.75rem;
+  min-width: min(100%, 20rem);
 }
 
-@media (max-width: 960px) {
-  .panels.with-site {
-    grid-template-columns: minmax(0, 1fr);
+/* Footer */
+.footer {
+  background: var(--ground);
+  color: var(--text);
+  container-type: inline-size;
+  overflow: clip;
+  padding: 0 var(--edge);
+}
+.footer > div {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  font: 500 0.8125rem/1.35 var(--mono);
+  gap: 0.25rem 2rem;
+  justify-content: space-between;
+  padding: 1rem 0;
+  text-transform: uppercase;
+}
+.footer nav {
+  display: flex;
+  gap: 2rem;
+}
+.footer a {
+  align-items: center;
+  display: flex;
+  min-height: 2.75rem;
+  text-decoration: none;
+}
+.footer a:hover {
+  text-decoration: underline;
+}
+.footer p span {
+  text-transform: none;
+}
+
+/* The middle of the menu bar is needed for the menu. The sections move to the very top, where they are too thin to be
+   links and only show how far you are. */
+@media (width < 72rem) {
+  .gauge {
+    visibility: hidden;
   }
-  .site {
-    grid-row: 1;
+  .gauge a::before {
+    visibility: visible;
+  }
+  .gauge p {
+    display: none;
+  }
+  .gauge ol {
+    left: 0;
+    top: 0;
+    translate: none;
+    width: 100%;
+  }
+  .gauge a {
+    padding: 0 1px 0 0;
   }
 }
-@media (max-width: 720px) {
-  main {
-    padding: 1.25rem 1rem 3rem;
+@media (width < 48rem) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .topbar {
-    padding-inline: 1rem;
+  .columns > * {
+    padding-right: 0;
   }
-  .keys {
+  .part::after {
+    background-size: 50% 100%;
+  }
+  .headline:not(.wrap) {
+    --size: min(100cqi / var(--em-phone), 7rem);
+  }
+  .headline:not(.wrap) .phrase {
+    display: block;
+  }
+  .door .still img {
+    mask: linear-gradient(rgb(0 0 0 / 0.5), #000 30%, #000 62%, rgb(0 0 0 / 0.2) 80%);
+    width: 100%;
+  }
+  .bar nav {
     display: none;
   }
-  .rows li {
-    gap: 0.5rem 1rem;
-    grid-template-columns: 1fr auto;
+  .bar .open {
+    display: flex;
   }
-  .variables .rows li,
-  .variables .new {
-    grid-template-columns: 1fr;
+  .ruler {
+    display: none;
   }
-  .readouts .cache {
-    grid-column: 1 / -1;
-  }
-  .rows .state {
-    align-items: end;
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .rows .run {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  .rows .visit {
-    text-align: right;
-  }
-  .rows .reason {
-    grid-column: 1 / -1;
-  }
-  .deployment .heading {
-    align-items: start;
+  .footer > div {
+    align-items: flex-start;
     flex-direction: column;
-  }
-  .clock {
-    font-size: 2.6rem;
-    text-align: left;
-  }
-  .readouts {
-    grid-template-columns: 1fr;
-  }
-  .readouts li + li {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
-  .readouts button {
-    grid-template-columns: 5rem 5.5rem 1fr;
-    min-height: 2.9rem;
-    padding: 0.4rem 0.6rem;
-  }
-  .readouts .change {
-    grid-column: 3;
-    text-align: right;
-  }
-  .readouts [aria-pressed="true"],
-  .readouts [data-current] {
-    box-shadow: inset 3px 0 var(--accent);
-  }
-  .comparison {
-    flex-basis: 100%;
-  }
-  .line {
-    gap: 0 0.6rem;
-    grid-template-columns: 3.4rem 1fr;
-    padding: 0 0.6rem;
-  }
-  .line .seq,
-  .line time {
-    display: none;
-  }
-  .log {
-    font-size: 12px;
   }
 }
 
@@ -973,10 +1080,40 @@ button.danger {
     transition: none !important;
   }
 }
-
-.delete {
-  margin-top: 3rem;
-}
-.delete [role="alert"] {
-  margin-top: 0.75rem;
+/* High contrast: the colors of the system. The stages keep theirs, with an outline, because their greys mean something. */
+@media (forced-colors: active) {
+  body,
+  .dark,
+  .light {
+    --ground: Canvas;
+    --raised: Canvas;
+    --text: CanvasText;
+    --soft: CanvasText;
+    --faint: CanvasText;
+    --line: CanvasText;
+    --hair: Canvas;
+  }
+  .bar,
+  .gauge {
+    mix-blend-mode: normal;
+  }
+  .status.live::before,
+  .headline .stop,
+  .stagebar i,
+  .layers i,
+  .meters i,
+  .stamp {
+    forced-color-adjust: none;
+  }
+  /* These swap the two colors of the system. Without this, their text would be hidden behind its own backplate. */
+  .button.primary,
+  .button:hover:not(:disabled),
+  .status.failed,
+  .readouts [aria-pressed="true"],
+  .caption {
+    forced-color-adjust: none;
+  }
+  .stagebar i {
+    outline: 1px solid CanvasText;
+  }
 }

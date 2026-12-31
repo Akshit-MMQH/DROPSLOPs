@@ -1,0 +1,624 @@
+/* A deployment as an instrument: the block stands on the ruler, and both move with the real build. */
+.now {
+  --above: 0px;
+  --below: 2rem;
+}
+.now .upper {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 1.6rem;
+  margin-inline: calc(-1 * var(--edge));
+  min-height: clamp(26rem, 67svh, 46rem);
+  padding: calc(var(--bar) + 1.25rem) calc(var(--edge) + 34%) 2rem var(--edge);
+  position: relative;
+}
+.now .headline {
+  --most: 8rem;
+  margin-bottom: auto;
+  position: relative;
+  /* The full width again, above the block. */
+  width: 100cqi;
+  z-index: 1;
+}
+.now .headline a {
+  text-decoration: none;
+}
+.now .headline a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 0.03em;
+  text-underline-offset: 0.08em;
+}
+.now .upper > :not(.press, .headline) {
+  position: relative;
+  z-index: 1;
+}
+/* The floor goes on behind the replay controls, up to the ruler. */
+.now .press {
+  height: calc(100% + 3.75rem);
+}
+.now .stand {
+  bottom: 5.15rem;
+  height: calc(100% - 17.25rem);
+  max-height: 34rem;
+  right: 5.5%;
+  width: 21%;
+}
+.now .buttons {
+  min-height: 3rem;
+}
+.now .sub {
+  align-items: center;
+  color: var(--soft);
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.875rem/1.35 var(--mono);
+  gap: 0.4rem 1.75rem;
+}
+.now .sub .status {
+  color: var(--text);
+}
+.now .sub .status.failed {
+  color: var(--ground);
+}
+.clock {
+  font: 300 clamp(3.5rem, 8.2cqi, 8rem) / 0.8 var(--wide);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+}
+.clock small {
+  font-size: 0.5em;
+}
+.clock span {
+  color: var(--faint);
+  font: 400 0.8125rem/1 var(--mono);
+  letter-spacing: 0;
+  margin-left: 1rem;
+  text-transform: uppercase;
+}
+.failure {
+  --cut: 22px;
+  display: grid;
+  gap: 0.6rem;
+  max-width: 44rem;
+  padding: 1.1rem 2.5rem 1.25rem 1.25rem;
+}
+.failure::before {
+  background-color: var(--raised);
+  border-color: var(--text);
+}
+.failure p {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+/* Replay */
+.transport {
+  align-items: center;
+  display: flex;
+  gap: 0.75rem;
+  justify-content: flex-end;
+  min-height: 3.75rem;
+  padding-bottom: 0.75rem;
+  position: relative;
+  z-index: 1;
+}
+.transport .button {
+  min-width: 7rem;
+}
+.speed select {
+  appearance: none;
+  background: var(--ground);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--text);
+  cursor: pointer;
+  font: 500 0.8125rem/1 var(--mono);
+  min-height: 3rem;
+  padding: 0 1rem;
+  text-transform: uppercase;
+}
+
+/* The ruler */
+.scope {
+  border-top: 1px solid var(--line);
+  position: relative;
+}
+.seconds {
+  color: var(--faint);
+  font: 400 0.75rem/1 var(--mono);
+  height: 2.75rem;
+  overflow: hidden;
+  position: relative;
+}
+/* Above the handle of the replay, which slides along the lower half */
+.seconds span {
+  padding: 0.35rem 0 0 0.5rem;
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+.seconds span::before {
+  background: var(--line);
+  content: "";
+  height: 100%;
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: 1px;
+}
+.track {
+  height: 4.25rem;
+  position: relative;
+}
+.track-note {
+  align-items: center;
+  border: 1px dashed var(--line);
+  color: var(--soft);
+  display: flex;
+  height: 100%;
+  padding: 0 1rem;
+}
+.segment {
+  background: var(--clone);
+  border: 0;
+  bottom: 0;
+  /* A hairline gap between neighbours, taken from the bar so the scale stays true. */
+  box-shadow: inset -2px 0 var(--ground);
+  color: var(--white);
+  container-type: inline-size;
+  display: block;
+  min-width: 4px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  text-align: left;
+  text-transform: none;
+  top: 0;
+}
+.segment.install {
+  background: var(--install);
+}
+.segment.build {
+  background: var(--build);
+  color: var(--black);
+}
+.segment.upload {
+  background: var(--upload);
+  color: var(--black);
+}
+.segment.activate {
+  background: var(--amber);
+  color: var(--black);
+}
+button.segment:hover:not(.failed, .running) {
+  filter: brightness(1.2);
+}
+.segment.running,
+.segment.selected {
+  background: var(--white);
+  color: var(--black);
+}
+.segment.failed {
+  background: repeating-linear-gradient(-45deg, #4a4c57 0 2px, #17181d 0 8px);
+  box-shadow: inset 0 0 0 1px var(--text);
+  color: var(--white);
+}
+.segment.unrecorded {
+  min-width: 1.5rem;
+}
+.segment .label {
+  display: none;
+  font-weight: 400;
+  line-height: 1.5;
+  padding: 0.7rem 0.75rem;
+  white-space: nowrap;
+}
+.segment .label b,
+.segment .label span {
+  display: block;
+}
+.segment .label b {
+  font-weight: 600;
+}
+.segment .label span {
+  text-transform: none;
+}
+@container (min-width: 4.2rem) {
+  .segment .label {
+    display: block;
+  }
+}
+.ghost,
+.uncached {
+  height: 1.7rem;
+  margin-top: 0.4rem;
+}
+.ghost .segment,
+.uncached .segment {
+  background: none;
+  border: 1px solid var(--line);
+  box-shadow: none;
+  color: var(--soft);
+}
+.uncached .segment {
+  border-style: dashed;
+}
+.ghost .label,
+.uncached .label {
+  font-size: 0.75rem;
+  padding: 0.18rem 0.6rem;
+}
+.playhead {
+  background: var(--text);
+  bottom: -0.35rem;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  width: 1px;
+}
+.playhead::before {
+  background: var(--text);
+  content: "";
+  height: 0.65rem;
+  left: -0.3rem;
+  position: absolute;
+  top: -0.35rem;
+  width: 0.65rem;
+}
+/* Lies over the ruler. The thumb is wider than a point, so the control sticks out by half of it. */
+.scrubber {
+  appearance: none;
+  background: none;
+  cursor: ew-resize;
+  height: 2.75rem;
+  left: -11px;
+  margin: 0;
+  position: absolute;
+  top: 0;
+  touch-action: pan-y;
+  width: calc(var(--extent) + 22px);
+}
+.scrubber::-webkit-slider-thumb {
+  appearance: none;
+  background: var(--text);
+  border: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 100%, 0 50%);
+  height: 1.35rem;
+  margin-top: 1.3rem;
+  width: 22px;
+}
+.scrubber::-moz-range-thumb {
+  background: var(--text);
+  border: 0;
+  border-radius: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 100%, 0 50%);
+  height: 1.35rem;
+  width: 22px;
+}
+
+/* The five stages as tabs */
+.times {
+  --above: calc(var(--bar) + 0.5rem);
+  --below: 3rem;
+}
+.readouts {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.readouts button {
+  align-content: start;
+  display: grid;
+  gap: 0.55rem;
+  height: 100%;
+  padding: 1rem 1rem 1.25rem;
+  text-transform: none;
+  white-space: normal;
+  width: 100%;
+}
+.readouts .name {
+  color: var(--faint);
+  text-transform: uppercase;
+}
+.readouts .name span {
+  margin-right: 0.8em;
+}
+.readouts .value {
+  font: 300 clamp(1.6rem, 2.6cqi, 2.75rem) / 1 var(--wide);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.05em;
+}
+.readouts .none {
+  color: var(--faint);
+  font-size: clamp(1.1rem, 1.5cqi, 1.5rem);
+  font-variant-numeric: normal;
+  letter-spacing: -0.03em;
+}
+.readouts .change,
+.readouts .cache {
+  color: var(--soft);
+  font-weight: 400;
+}
+.readouts .slower {
+  color: var(--text);
+  font-weight: 600;
+}
+.readouts button:disabled {
+  cursor: default;
+}
+.readouts button:hover:not(:disabled)::before {
+  --cut: 24px;
+  border-color: var(--text);
+}
+.readouts [data-current]::before {
+  border-color: var(--text);
+  box-shadow: inset 0 4px var(--text);
+}
+.readouts [aria-pressed="true"] {
+  color: var(--ground);
+}
+.readouts [aria-pressed="true"]::before {
+  background: var(--text);
+  border-color: var(--text);
+}
+.readouts [aria-pressed="true"] > * {
+  color: inherit;
+}
+.comparison {
+  margin-top: 1.75rem;
+  max-width: 60rem;
+}
+.comparison b {
+  color: var(--text);
+}
+
+/* The log, and the site next to it */
+.output {
+  --above: clamp(3rem, 5vw, 5rem);
+}
+.output .headline {
+  --most: clamp(3.5rem, 8vw, 7.5rem);
+}
+.output > [role="alert"] {
+  margin-top: 1.5rem;
+}
+.panels {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 2rem;
+}
+.panels.with-site {
+  grid-template-columns: minmax(0, 1.9fr) minmax(20rem, 1fr);
+}
+.log-panel {
+  min-width: 0;
+  position: relative;
+}
+.log {
+  background: var(--ground);
+  border: 1px solid var(--line);
+  font: 400 0.8125rem/1.65 var(--mono);
+  font-variant-ligatures: none;
+  height: clamp(20rem, 64vh, 46rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem 0;
+}
+.log-empty {
+  color: var(--soft);
+  padding: 0 1rem;
+}
+.group {
+  /* Skips drawing groups that are out of view. */
+  contain-intrinsic-size: auto 4400px;
+  content-visibility: auto;
+}
+.entry {
+  display: grid;
+  gap: 0 1rem;
+  grid-template-columns: 2.6rem 4.4rem 3.6rem 1fr;
+  padding: 0 1rem;
+}
+.entry > :not(.message) {
+  color: #858792;
+}
+.entry .seq {
+  text-align: right;
+}
+.entry .message {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.entry.system .message {
+  color: #fff;
+  font-weight: 500;
+}
+.log[data-selected="clone"] [data-stage="clone"],
+.log[data-selected="install"] [data-stage="install"],
+.log[data-selected="build"] [data-stage="build"],
+.log[data-selected="upload"] [data-stage="upload"],
+.log[data-selected="activate"] [data-stage="activate"] {
+  background: #23252f;
+}
+.follow::before {
+  background-color: var(--ground);
+}
+.follow {
+  bottom: 1rem;
+  position: absolute;
+  right: 1.5rem;
+}
+.result {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.result h3 {
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  overflow-wrap: anywhere;
+  padding: 0.85rem 1rem;
+}
+.result iframe {
+  background: #fff;
+  border: 1px solid var(--line);
+  flex: 1;
+  min-height: 20rem;
+  width: 100%;
+}
+
+/* New project */
+.new {
+  --above: calc(var(--bar) + 1.25rem);
+  --below: 3.5rem;
+  min-height: max(100svh, 40rem);
+}
+.new .headline {
+  position: relative;
+}
+.new .start {
+  display: grid;
+  gap: 2rem;
+  margin-top: clamp(2.5rem, 6vw, 6rem);
+  max-width: min(100%, 44rem);
+  position: relative;
+  z-index: 2;
+}
+.new .deploy-form {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.new .deploy-form .button {
+  justify-self: start;
+  min-height: 3.75rem;
+  min-width: 15rem;
+}
+/* The message may cover the block, so it brings its own ground. */
+.new .deploy-form > p {
+  background: var(--ground);
+  padding-block: 0.6rem;
+}
+.new .stand {
+  bottom: 9%;
+  height: 70%;
+  right: 8%;
+  width: 26%;
+}
+
+@media (width < 60rem) {
+  .panels.with-site {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .result {
+    grid-row: 1;
+  }
+  .readouts {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .readouts li + li {
+    margin-top: -1px;
+  }
+  .readouts button {
+    align-items: baseline;
+    grid-template-columns: 8.5rem 7rem 1fr;
+    padding: 1rem 0.9rem;
+  }
+  .readouts .value {
+    font-size: 1.35rem;
+  }
+  .readouts .none {
+    font-size: 1rem;
+  }
+  .readouts .change {
+    grid-column: 3;
+    text-align: right;
+  }
+  .readouts .cache {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+@media (width < 48rem) {
+  .now .upper {
+    gap: 1.25rem;
+    min-height: 0;
+    padding-right: var(--edge);
+  }
+  .now .headline {
+    --least: 2.25rem;
+    margin-bottom: 0;
+  }
+  /* The block stands beside the clock. */
+  .now .sub {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 13rem;
+  }
+  .now .stand {
+    bottom: auto;
+    height: 17.5rem;
+    right: 7%;
+    top: 8.5rem;
+    width: 40%;
+  }
+  .clock {
+    margin-top: -4.5rem;
+  }
+  .clock span {
+    display: block;
+    margin: 0.9rem 0 0;
+  }
+  .now .buttons {
+    width: 100%;
+  }
+  .now .buttons > * {
+    flex: 1 1 auto;
+  }
+  .transport {
+    justify-content: flex-start;
+  }
+  .readouts button {
+    gap: 0.4rem 0.6rem;
+    grid-template-columns: 6.6rem 5.5rem 1fr;
+  }
+  .entry {
+    gap: 0 0.6rem;
+    grid-template-columns: 3.4rem 1fr;
+    padding: 0 0.75rem;
+  }
+  .entry .seq,
+  .entry time {
+    display: none;
+  }
+  .log {
+    font-size: 0.75rem;
+  }
+  .new .stand {
+    bottom: 3%;
+    height: 24rem;
+    right: 22%;
+    width: 56%;
+  }
+  .new {
+    padding-bottom: 27rem;
+  }
+  .new .deploy-form .button {
+    min-width: 100%;
+  }
+}
+@media (forced-colors: active) {
+  .segment {
+    forced-color-adjust: none;
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  .ghost .segment,
+  .uncached .segment {
+    color: CanvasText;
+  }
+}

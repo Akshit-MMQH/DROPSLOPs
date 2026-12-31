@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
 import type { ProjectDetail } from "../types";
+import { Headline } from "./headline";
 import { TimeAgo } from "./time-ago";
 
 /** Build tools put variables with these prefixes into the JavaScript that visitors download. */
@@ -52,43 +53,43 @@ export function Variables({ slug, variables }: { slug: string; variables: Projec
   }
 
   return (
-    <section className="variables" aria-labelledby="variables-title">
-      <h2 id="variables-title">Environment variables</h2>
-      <p className="lead">
-        Available while installing and building. Values are encrypted and cannot be viewed again after you
-        save them.
-      </p>
-      <div className="warning" role="note">
-        <h3>Do not use secrets that visitors must not see</h3>
-        <p>
-          This is a static site, so everything the build writes to its output is public. Vite copies
-          every <code>VITE_</code> variable that your code uses into the JavaScript, where anyone can
-          read it.
+    <section className="part dark variables" aria-labelledby="variables-title">
+      <Headline id="variables-title" lines={[["Environment", "*variables*"]]} />
+      <div className="columns intro">
+        <p className="text">
+          Available while installing and building. Values are encrypted and cannot be viewed again after you save them.
         </p>
+        <div className="cut warning" role="note">
+          <h3 className="label">Do not use secrets that visitors must not see</h3>
+          <p className="text">
+            This is a static site, so everything the build writes to its output is public. Vite copies every{" "}
+            <code>VITE_</code> variable that your code uses into the JavaScript, where anyone can read it.
+          </p>
+        </div>
       </div>
 
       {variables.length === 0 ? (
-        <p className="none">No variables yet.</p>
+        <p className="text none">No variables yet.</p>
       ) : (
-        <ul className="rows">
+        <ul className="saved">
           {variables.map((variable) => (
             <li key={variable.name}>
-              <div className="who">
+              <p>
                 <code>{variable.name}</code>
-                {PUBLIC_PREFIX.test(variable.name) && <span className="public">Public in most builds</span>}
-              </div>
-              <span className="saved">
+                {PUBLIC_PREFIX.test(variable.name) && <span className="flag">Public in most builds</span>}
+              </p>
+              <p className="label faint">
                 Saved <TimeAgo time={variable.updatedAt} />
-              </span>
+              </p>
               <div className="buttons">
                 {deleting === variable.name ? (
                   <>
-                    <button type="button" className="plain" onClick={() => setDeleting(null)}>
+                    <button type="button" className="button" onClick={() => setDeleting(null)}>
                       Keep
                     </button>
                     <button
                       type="button"
-                      className="danger"
+                      className="button primary"
                       autoFocus
                       disabled={busy}
                       onClick={async () => {
@@ -103,6 +104,7 @@ export function Variables({ slug, variables }: { slug: string; variables: Projec
                   <>
                     <button
                       type="button"
+                      className="button"
                       aria-label={`Replace the value of ${variable.name}`}
                       onClick={() => {
                         setName(variable.name);
@@ -114,6 +116,7 @@ export function Variables({ slug, variables }: { slug: string; variables: Projec
                     </button>
                     <button
                       type="button"
+                      className="button"
                       aria-label={`Delete ${variable.name}`}
                       onClick={() => setDeleting(variable.name)}
                     >
@@ -127,8 +130,8 @@ export function Variables({ slug, variables }: { slug: string; variables: Projec
         </ul>
       )}
 
-      <form className="new" onSubmit={save}>
-        <div>
+      <form onSubmit={save}>
+        <div className="field">
           <label htmlFor="variable-name">Name</label>
           <input
             id="variable-name"
@@ -142,7 +145,7 @@ export function Variables({ slug, variables }: { slug: string; variables: Projec
             spellCheck={false}
           />
         </div>
-        <div>
+        <div className="field">
           <label htmlFor="variable-value">{replaces ? "New value" : "Value"}</label>
           <textarea
             id="variable-value"
@@ -156,18 +159,18 @@ export function Variables({ slug, variables }: { slug: string; variables: Projec
             spellCheck={false}
           />
         </div>
-        <button type="submit" disabled={busy}>
+        <button type="submit" className="button primary" disabled={busy}>
           {busy ? "Saving…" : replaces ? "Replace value" : "Save variable"}
         </button>
       </form>
       {PUBLIC_PREFIX.test(name) && (
-        <p className="hint">
-          <b>{name}</b> will most likely end up in public files. Only use it for values that everyone may
-          see, such as the address of an API.
+        <p className="text">
+          <b>{name}</b> will most likely end up in public files. Only use it for values that everyone may see, such as
+          the address of an API.
         </p>
       )}
       {value !== "" && value.length < 8 && (
-        <p className="hint">Values shorter than 8 characters are not hidden if the build prints them to its log.</p>
+        <p className="text">Values shorter than 8 characters are not hidden if the build prints them to its log.</p>
       )}
       {error && <p role="alert">{error}</p>}
       <p role="status">{message}</p>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { signOut } from "../actions";
 import { useShortcuts } from "./hooks";
 
@@ -20,45 +20,101 @@ const SHORTCUTS = [
 export function Header({ login, signedOut }: { login: string | null; signedOut: boolean }) {
   const router = useRouter();
   const path = usePathname();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const shortcuts = useRef<HTMLDialogElement>(null);
+  const menu = useRef<HTMLDialogElement>(null);
 
   useShortcuts((key) => {
     if (path === "/login") return false;
-    if (key === "?") dialog.current?.showModal();
+    if (key === "?") shortcuts.current?.showModal();
     else if (key === "n") router.push("/new");
     else if (key === "p") router.push("/");
-    else if (key === "ArrowDown" || key === "ArrowUp") return moveInList(key === "ArrowDown" ? 1 : -1);
+    else if (key === "ArrowDown") return moveInList(1);
+    else if (key === "ArrowUp") return moveInList(-1);
     else return false;
     return true;
   });
 
+  // The first screen has a clear view up to the edge. Everything after it passes under a solid menu bar.
+  useEffect(() => {
+    const update = () => document.documentElement.toggleAttribute("data-top", window.scrollY < 8);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+
+  // src/instrumentation-client.ts sets this when somebody opens another page. Now it is here.
+  useEffect(() => document.documentElement.removeAttribute("data-going"), [path]);
+
+  const links = [
+    ["/", "Projects"],
+    ["/new", "New project"],
+  ] as const;
+  const leave = login && (
+    <form action={signOut}>
+      <button type="submit" title={`Signed in as ${login}`}>
+        Sign out
+      </button>
+    </form>
+  );
+
   return (
-    <header className="topbar">
+    <>
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <Link href="/" className="brand">
-        DROPSLOP
-      </Link>
-      <nav aria-label="Main" hidden={signedOut && path === "/login"}>
-        <Link href="/" aria-current={path === "/" ? "page" : undefined}>
-          Projects
+      <header className="bar">
+        <Link href="/" className="brand">
+          DROPSLOP
         </Link>
-        <Link href="/new" aria-current={path === "/new" ? "page" : undefined}>
-          New project
-        </Link>
-        <button type="button" className="plain keys" onClick={() => dialog.current?.showModal()}>
-          Shortcuts
-        </button>
-        {login && (
-          <form action={signOut}>
-            <button type="submit" className="plain" title={`Signed in as ${login}`}>
-              Sign out
+        {!(signedOut && path === "/login") && (
+          <>
+            <nav aria-label="Main">
+              {links.map(([href, label]) => (
+                <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>
+                  {label}
+                </Link>
+              ))}
+              <button type="button" onClick={() => shortcuts.current?.showModal()}>
+                Shortcuts
+              </button>
+              {leave}
+            </nav>
+            <button type="button" className="open" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
+              Menu
             </button>
-          </form>
+          </>
         )}
-      </nav>
-      <dialog ref={dialog} aria-labelledby="shortcuts-title">
+      </header>
+      {/* Not in the header, which is blended with what is behind it. The logo keeps its colors. */}
+      <svg className="logo" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M0 0h32v32H0z" fill="#171614" />
+        <path d="M5 9h7v14H5z" fill="#5c5445" />
+        <path d="M14 9h13v14H14z" fill="#f2a93b" />
+      </svg>
+
+      <dialog ref={menu} className="menu dark" aria-label="Menu">
+        <form method="dialog">
+          <button type="submit" className="plain">
+            Close
+          </button>
+        </form>
+        <nav aria-label="Menu">
+          {links.map(([href, label], index) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={path === href ? "page" : undefined}
+              onClick={() => menu.current?.close()}
+            >
+              <span>{String(index + 1).padStart(2, "0")}</span>
+              {label}
+            </Link>
+          ))}
+        </nav>
+        {leave}
+      </dialog>
+
+      <dialog ref={shortcuts} className="light" aria-labelledby="shortcuts-title">
         <h2 id="shortcuts-title">Keyboard shortcuts</h2>
         <dl>
           {SHORTCUTS.map(([key, action]) => (
@@ -71,10 +127,12 @@ export function Header({ login, signedOut }: { login: string | null; signedOut: 
           ))}
         </dl>
         <form method="dialog">
-          <button type="submit">Close</button>
+          <button type="submit" className="button">
+            Close
+          </button>
         </form>
       </dialog>
-    </header>
+    </>
   );
 }
 

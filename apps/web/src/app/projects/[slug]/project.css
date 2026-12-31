@@ -1,0 +1,269 @@
+/* A project: what is live as a block, then every deployment on one time scale. */
+.project {
+  --above: calc(var(--bar) + 1.25rem);
+  --below: 3rem;
+  min-height: min(94svh, 50rem);
+}
+.project .stand {
+  bottom: 3.25rem;
+  height: calc(100% - 14.75rem);
+  max-height: 34rem;
+  right: 5.5%;
+  width: 21%;
+}
+.project .about {
+  display: grid;
+  gap: 2.5rem;
+  margin-top: clamp(2.5rem, 9vw, 9rem);
+  max-width: 62%;
+}
+.project .facts > div {
+  border-top: 1px solid var(--line);
+  display: grid;
+  font: 400 0.9375rem/1.4 var(--mono);
+  gap: 0 1rem;
+  grid-template-columns: 13rem 1fr;
+  padding: 0.8rem 0;
+}
+.project .facts > div:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.project .facts dt {
+  color: var(--faint);
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+}
+.project .facts dd {
+  overflow-wrap: anywhere;
+}
+.deploy {
+  display: contents;
+}
+.deploy [role="alert"] {
+  flex-basis: 100%;
+  order: 1;
+}
+.lead {
+  margin-top: 2rem;
+}
+
+.runs {
+  border-bottom: 1px solid var(--line);
+  margin-top: clamp(2.5rem, 4.5vw, 4rem);
+}
+.runs li {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 1.1rem 0;
+  position: relative;
+}
+.runs li:hover {
+  background: var(--raised);
+}
+.runs .commit {
+  align-items: center;
+  display: flex;
+  font: 400 0.875rem/1.35 var(--mono);
+  gap: 0.9rem;
+  padding-left: 0.75rem;
+}
+.runs .commit a {
+  font-weight: 600;
+  text-decoration: none;
+}
+.runs .commit > :last-child {
+  overflow: hidden;
+  padding-right: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.runs .stamp {
+  flex: none;
+}
+/* The whole row leads to the deployment. */
+.runs a::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+.runs a:focus-visible {
+  outline: none;
+}
+.runs a:focus-visible::after {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+.runs .time {
+  align-items: center;
+  display: grid;
+  font: 500 0.875rem/1.35 var(--mono);
+  gap: 1rem;
+  grid-column: 2 / 4;
+  grid-template-columns: 1fr 6.5rem;
+}
+.runs .time > :last-child {
+  grid-column: 2;
+}
+.runs .when {
+  align-items: center;
+  display: flex;
+  font: 400 0.8125rem/1.35 var(--mono);
+  gap: 1rem;
+  justify-content: space-between;
+  padding-right: 0.75rem;
+}
+.runs .reason {
+  color: var(--soft);
+  font-size: 0.9375rem;
+  grid-column: 2 / -1;
+  overflow-wrap: anywhere;
+  padding: 0.5rem 0.75rem 0 0;
+}
+.note {
+  margin-top: 1rem;
+}
+
+.variables .intro {
+  margin-top: clamp(2rem, 4vw, 3.5rem);
+}
+.variables .intro > * {
+  grid-column: span 2;
+}
+.warning {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem 2rem 1.5rem 1.25rem;
+}
+.warning .label {
+  font-weight: 500;
+}
+.saved,
+.variables .none {
+  border-block: 1px solid var(--line);
+  margin-top: 3rem;
+}
+.variables .none {
+  max-width: none;
+  padding: 1.1rem 0;
+}
+.saved li {
+  align-items: center;
+  display: grid;
+  gap: 0.75rem 1.5rem;
+  grid-template-columns: 1fr auto auto;
+  padding: 0.9rem 0;
+}
+.saved li + li {
+  border-top: 1px solid var(--hair);
+}
+.saved li > :first-child {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  overflow-wrap: anywhere;
+}
+.flag {
+  border: 1px solid var(--line);
+  font: 400 0.75rem/1.35 var(--mono);
+  padding: 0.15rem 0.5rem;
+  text-transform: uppercase;
+}
+.variables form {
+  align-items: stretch;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: 1fr 2fr auto;
+  margin: 2rem 0 1.25rem;
+}
+.variables form .button {
+  min-width: 12rem;
+}
+.variables > [role] {
+  margin-top: 1rem;
+}
+/* Quiet on purpose */
+.delete {
+  --above: clamp(3.5rem, 5cqi, 4.5rem);
+  --below: clamp(3.5rem, 5vw, 4.5rem);
+}
+.delete .columns {
+  align-items: start;
+}
+.delete .text,
+.delete .columns > :last-child {
+  grid-column: 2 / -1;
+}
+.delete .columns {
+  row-gap: 1.5rem;
+}
+.delete .button {
+  white-space: normal;
+}
+.delete [role="alert"] {
+  margin-top: 1rem;
+}
+
+@media (width < 60rem) {
+  .runs li {
+    gap: 0.75rem 1rem;
+    grid-template-columns: 1fr auto;
+  }
+  .runs .commit {
+    padding-left: 0;
+  }
+  .runs .when {
+    align-items: flex-end;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding-right: 0;
+  }
+  .runs .time {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .runs .reason {
+    grid-column: 1 / -1;
+    padding-top: 0;
+  }
+  .saved li {
+    grid-template-columns: 1fr auto;
+  }
+  .saved .buttons {
+    grid-column: 1 / -1;
+  }
+  .variables form {
+    grid-template-columns: 1fr;
+  }
+  .variables form .button {
+    min-height: 3.5rem;
+  }
+}
+@media (width < 48rem) {
+  .delete .columns > * {
+    grid-column: 1 / -1;
+  }
+  .delete .button {
+    width: 100%;
+  }
+  /* The block stands under the name, and the text comes after it. */
+  .project .stand {
+    bottom: auto;
+    height: 15rem;
+    right: 8%;
+    top: 10.5rem;
+    width: 44%;
+  }
+  .project .about {
+    margin-top: 15rem;
+    max-width: none;
+  }
+  .project .facts > div {
+    grid-template-columns: 1fr;
+  }
+  .project .buttons > * {
+    flex: 1 1 auto;
+  }
+}

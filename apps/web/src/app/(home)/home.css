@@ -1,0 +1,1138 @@
+/* The first picture does not wait for everything below it. The gauge ends this as soon as the page runs. */
+.gauge:not([data-ready]) ~ .part:not(.hero) {
+  contain-intrinsic-size: auto 60rem;
+  content-visibility: auto;
+}
+
+/* First screen: the block stands between the two lines of the headline, in front of the first and behind the second.
+   As long as anything is in the air, it passes behind both. */
+.hero {
+  --above: 0px;
+  container-type: size;
+  height: max(100svh, 43rem);
+  padding: 0 var(--edge);
+}
+.hero .layout {
+  display: grid;
+  grid-template: auto 1fr auto / repeat(4, minmax(0, 1fr));
+  height: 100%;
+  padding: calc(var(--bar) + 1.1rem) 0 2.5rem;
+}
+.hero .headline {
+  --most: 24cqb;
+  display: grid;
+  grid-area: 1 / 1 / -1 / -1;
+  grid-template-rows: subgrid;
+  pointer-events: none;
+}
+.hero .line {
+  grid-area: 1 / 1;
+  position: relative;
+}
+.hero .line:nth-of-type(3) {
+  grid-row: 3;
+  z-index: 2;
+}
+.hero .front {
+  transition: opacity 0.6s;
+  z-index: 2;
+}
+.hero .press[data-landed] ~ .layout .front {
+  opacity: 0;
+}
+.hero .press {
+  z-index: 1;
+}
+.hero .stand {
+  bottom: 9.5%;
+  height: 77%;
+  left: 75.5%;
+  width: 23.5%;
+}
+.hero .intake,
+.hero .strata,
+.hero .caption {
+  z-index: 3;
+}
+.hero .intake {
+  align-content: center;
+  display: grid;
+  gap: 1.5rem;
+  grid-area: 2 / 1 / 3 / 3;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 36rem;
+  padding-right: 2rem;
+  position: relative;
+}
+/* A word that does not break at its hyphen */
+.whole {
+  white-space: nowrap;
+}
+.hero .strata {
+  align-content: center;
+  display: grid;
+  grid-area: 2 / 3;
+  margin-right: 28%;
+  position: relative;
+}
+.deploy-form.compact {
+  display: grid;
+  gap: 0.25rem 0;
+  grid-template-columns: 1fr auto;
+}
+.deploy-form.compact .button {
+  min-width: 8.5rem;
+}
+.deploy-form.compact .main::before {
+  border-right: 0;
+}
+.deploy-form.compact .main:focus-within::before {
+  border-right: 1px solid var(--text);
+}
+.deploy-form.compact details,
+.deploy-form.compact > p {
+  grid-column: 1 / -1;
+}
+.deploy-form details {
+  color: var(--soft);
+}
+.deploy-form summary {
+  align-content: center;
+  min-height: 2.75rem;
+}
+.deploy-form.compact > p {
+  margin-block: 0.6rem 0.35rem;
+}
+/* A link that is about to be dropped */
+.hero.over .main::before {
+  background: var(--ink);
+  border-color: var(--text);
+}
+.hero.over .main label span {
+  display: none;
+}
+
+.strata .label {
+  color: var(--soft);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  justify-content: space-between;
+  margin-bottom: 0.35rem;
+}
+.strata .label a {
+  color: var(--text);
+  overflow: hidden;
+  padding-block: 0.25rem;
+  text-overflow: ellipsis;
+  text-transform: none;
+}
+.strata li {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  font: 400 0.8125rem/1.35 var(--mono);
+  justify-content: space-between;
+  padding: 0.45rem 0;
+}
+.strata li > :first-child {
+  text-transform: uppercase;
+}
+.strata li > :last-child {
+  font-weight: 500;
+}
+.strata li[data-on] {
+  border-color: var(--text);
+  box-shadow: inset 0 -1px var(--text);
+}
+.strata .scale {
+  align-items: center;
+  color: var(--soft);
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.8125rem/1.35 var(--mono);
+  gap: 0.25rem 1rem;
+  justify-content: space-between;
+  margin-top: 0.7rem;
+}
+.strata .plain {
+  justify-self: start;
+}
+.wires {
+  height: 100%;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  position: absolute;
+  width: 100%;
+}
+.wires polyline {
+  fill: none;
+  stroke: var(--line);
+}
+.wires [data-on] {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.press:not([data-state="ready"]) ~ .wires {
+  display: none;
+}
+.hero .caption {
+  background: var(--text);
+  color: var(--ground);
+  font: 400 0.75rem/1.35 var(--mono);
+  left: 1rem;
+  padding: 0.35rem 0.6rem;
+  pointer-events: none;
+  position: absolute;
+  top: 1rem;
+}
+.caption b {
+  margin-right: 0.8em;
+  text-transform: uppercase;
+}
+
+/* Projects: one panel is always open, at a fixed height, so that nothing below them ever moves. */
+.sites-part .headline {
+  margin-bottom: clamp(2rem, 4.5vw, 4rem);
+}
+.site {
+  border-top: 1px solid var(--line);
+}
+.site:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.site .head {
+  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-height: 4.5rem;
+  position: relative;
+}
+.site .number {
+  font: 400 0.8125rem/1 var(--mono);
+  left: 0;
+  position: absolute;
+}
+/* A long name gets smaller letters, and only a very long one is cut off. */
+.site h3 {
+  font: 300 max(1.05rem, min(1rem + 1.6vw, 2.75rem, (75cqi - 5rem) / var(--em))) / 1 var(--wide);
+  grid-column: 1 / 4;
+  letter-spacing: -0.045em;
+  min-width: 0;
+  padding: 0.4rem 1rem 0.4rem 3.5rem;
+  text-transform: uppercase;
+}
+.site h3 a {
+  display: block;
+  overflow: hidden;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.site[data-open] h3 {
+  font-weight: 700;
+}
+/* The whole row leads to the project. */
+.site h3 a::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+.site h3 a:focus-visible {
+  outline: none;
+}
+.site h3 a:focus-visible::after {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+.site .when {
+  align-items: center;
+  color: var(--faint);
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.8125rem/1.35 var(--mono);
+  gap: 0 1rem;
+  justify-content: space-between;
+}
+.site .when .status {
+  color: var(--text);
+}
+.site .when .status.failed {
+  color: var(--ground);
+}
+.site .body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition:
+    grid-template-rows 0.45s var(--snap),
+    visibility 0.45s;
+  visibility: hidden;
+}
+.site[data-open] .body {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+.site .inner {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.site .facts {
+  align-content: space-between;
+  display: grid;
+  gap: 1rem;
+  height: 23rem;
+  padding: 0.5rem 2rem 2rem 3.5rem;
+}
+.site .facts > div {
+  display: grid;
+  gap: 0.75rem;
+}
+.site .address {
+  align-items: center;
+  display: flex;
+  font: 400 0.9375rem/1.35 var(--mono);
+  gap: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.site .address .stamp {
+  flex: none;
+}
+.site .facts .text {
+  max-width: 30rem;
+}
+.site .preview {
+  margin-bottom: 2rem;
+}
+
+.layers {
+  font: 400 0.75rem/1.4 var(--mono);
+}
+.layers .stagebar {
+  height: 1.6rem;
+}
+.layers dl {
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  justify-content: space-between;
+  margin-top: 0.8rem;
+}
+.layers dt {
+  color: var(--faint);
+}
+.layers dt i {
+  display: inline-block;
+  height: 0.6rem;
+  margin-right: 0.5em;
+  width: 0.6rem;
+}
+.layers dd {
+  font-weight: 500;
+}
+
+/* A deployed site, in grey until you look at it */
+.preview {
+  align-items: center;
+  background: var(--raised);
+  color: var(--faint);
+  container-type: size;
+  display: flex;
+  font: 400 0.8125rem/1.35 var(--mono);
+  height: 21rem;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+  text-transform: uppercase;
+}
+.preview iframe {
+  --scale: tan(atan2(100cqw + 1px, 1280px));
+  background: #fff;
+  border: 0;
+  filter: grayscale(1);
+  height: calc((100cqh + 1px) / var(--scale));
+  left: 0;
+  opacity: 0;
+  position: absolute;
+  top: 0;
+  transform: scale(var(--scale));
+  transform-origin: 0 0;
+  transition:
+    filter 0.5s,
+    opacity 0.4s;
+  width: 1280px;
+}
+.preview img {
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 75%;
+  width: 100%;
+}
+.preview.empty {
+  background: repeating-linear-gradient(-45deg, var(--hair) 0 1px, transparent 0 9px);
+  border: 1px solid var(--line);
+}
+.preview.empty p {
+  background: var(--ground);
+  padding: 0.5rem 0.9rem;
+}
+.preview iframe.loaded {
+  opacity: 1;
+}
+.site .inner:hover iframe,
+.site:has(a:focus-visible, button:focus-visible) iframe {
+  filter: none;
+}
+
+.meters {
+  margin-top: 3.5rem;
+}
+/* A long label may take two lines, but the numbers still stand on one. */
+.meters > div {
+  align-content: end;
+  display: grid;
+}
+.meters dt {
+  font: 500 0.8125rem/1.35 var(--mono);
+  text-transform: uppercase;
+}
+.meters dt span,
+.meters dd span {
+  color: var(--faint);
+  white-space: nowrap;
+}
+.meters dt span {
+  font-weight: 400;
+}
+.meters dd {
+  font: 300 2.25rem/1.1 var(--wide);
+  letter-spacing: -0.045em;
+  margin-top: 0.5rem;
+}
+.meters dd span {
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+}
+/* Twenty segments, filled as far as the limit is used */
+.meters i {
+  --filled: calc(var(--used) * 100%);
+  background: linear-gradient(90deg, var(--text) var(--filled), var(--grey) 0);
+  display: block;
+  height: 0.55rem;
+  margin-top: 0.8rem;
+  mask: repeating-linear-gradient(90deg, #000 0 calc(5% - 2px), transparent 0 5%);
+}
+.first {
+  align-items: start;
+  border-top: 1px solid var(--line);
+  padding-top: 1.25rem;
+}
+.first > * {
+  grid-column: span 2;
+}
+.first .slot {
+  display: flex;
+  gap: 2.4rem;
+}
+.first .example {
+  margin-top: 1rem;
+  overflow-wrap: anywhere;
+}
+
+/* Text beside a headline, in the last two columns */
+.aside {
+  grid-column: 3 / -1;
+  margin-top: clamp(1.75rem, 3.5vw, 3.5rem);
+}
+
+/* Why */
+.why {
+  --below: 0px;
+}
+/* The left half of the picture is dark, which leaves room for the text. */
+.why .aside {
+  grid-column: 1 / 3;
+  max-width: 32rem;
+}
+.why .still {
+  margin-top: clamp(-10rem, -9.5vw, -4rem);
+}
+.why .still img {
+  mask: linear-gradient(transparent, #000 22%);
+}
+
+/* Stages: the block grows from one panel to the next. */
+.stages {
+  background: #cbccd0;
+  display: flex;
+  height: clamp(30rem, 44vw, 40rem);
+  margin: clamp(2.5rem, 4vw, 4rem) calc(-1 * var(--edge)) 0;
+}
+.stages li {
+  border-left: 1px solid #9fa1ab;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  transition: flex-grow 0.6s var(--snap);
+}
+.stages li:first-child {
+  border-left: 0;
+}
+.stages li[data-open] {
+  flex-grow: 3.3;
+}
+.stages img {
+  height: 100%;
+  left: 50%;
+  max-width: none;
+  position: absolute;
+  top: 0;
+  transition:
+    left 0.6s var(--snap),
+    translate 0.6s var(--snap);
+  translate: -30%;
+  width: auto;
+}
+.stages li[data-open] img {
+  left: 0;
+  translate: 0;
+}
+.stages h3 {
+  inset: 0;
+  position: absolute;
+  z-index: 1;
+}
+.stages button {
+  align-items: start;
+  display: flex;
+  flex-direction: column;
+  font: 400 clamp(1.1rem, 1.7vw, 1.75rem) / 1 var(--wide);
+  gap: 0.75rem;
+  height: 100%;
+  justify-content: flex-end;
+  letter-spacing: -0.04em;
+  padding: 1.25rem;
+  width: 100%;
+}
+.stages button span {
+  font: 400 0.8125rem/1 var(--mono);
+  letter-spacing: 0;
+}
+.stages li[data-open] button {
+  font-weight: 700;
+}
+.stages button:focus-visible {
+  outline-offset: -4px;
+}
+.stages .body {
+  bottom: 0;
+  color: var(--ink);
+  display: grid;
+  gap: 0.6rem;
+  padding: 1.25rem 1.5rem 1.5rem 1.25rem;
+  position: absolute;
+  right: 0;
+  visibility: hidden;
+  /* What the block leaves free */
+  width: min(19rem, 20vw - 1rem);
+}
+.stages .figure {
+  color: var(--black);
+  font: 300 clamp(1.8rem, 2.9vw, 2.9rem) / 1 var(--wide);
+  letter-spacing: -0.05em;
+}
+.stages .note {
+  font: 400 0.8125rem/1.45 var(--mono);
+}
+.stages .figure s {
+  color: var(--faint);
+  font-size: 0.55em;
+  margin-right: 0.3em;
+  text-decoration-thickness: 1px;
+}
+.stages .text {
+  border-top: 1px solid #8b8e9c;
+  font-size: clamp(0.9375rem, 1.1vw, 1.0625rem);
+  margin-top: 0.4rem;
+  padding-top: 0.9rem;
+}
+.stages li[data-open] .body {
+  visibility: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stages li[data-open] .body > * {
+    animation: sharpen 0.5s 0.15s var(--snap) backwards;
+  }
+  .stages li[data-open] .body > :nth-child(2) {
+    animation-delay: 0.22s;
+  }
+  .stages li[data-open] .body > :nth-child(3) {
+    animation-delay: 0.29s;
+  }
+}
+
+/* One machine */
+.machine {
+  --above: var(--bar);
+}
+.machine .still img {
+  mask: linear-gradient(transparent 3%, #000 16%, #000 62%, transparent 98%);
+}
+.machine .still + .headline {
+  margin-top: clamp(-13rem, -15cqi, -3rem);
+}
+/* The drawing stands on the columns of the page. A note hangs on a line from the part it explains. */
+.drawing {
+  --tall: 12rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: clamp(2.5rem, 5vw, 5rem);
+  position: relative;
+}
+.drawing .inside {
+  --cut: 28px;
+  display: grid;
+  grid-column: 1 / 4;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  height: var(--tall);
+}
+.drawing .inside li {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1rem 1rem 1.4rem;
+}
+.drawing .inside li + li {
+  border-left: 1px solid var(--line);
+}
+.drawing .inside b {
+  display: block;
+  font: 300 clamp(1.5rem, 2.6cqi, 2.75rem) / 1 var(--wide);
+  letter-spacing: -0.05em;
+}
+.drawing .inside span {
+  color: var(--faint);
+  display: block;
+  font: 400 0.8125rem/1.35 var(--mono);
+  margin-top: 0.5rem;
+}
+/* You are looking at it. */
+.drawing .inside li:last-child span {
+  color: var(--ink);
+}
+.drawing .inside li:last-child {
+  background: var(--text);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+  color: var(--ground);
+}
+.drawing .holes {
+  display: flex;
+  grid-area: 2 / 1 / 3 / 4;
+  height: 0;
+  justify-content: space-between;
+  padding: 0 calc(var(--cut) + 1.5rem) 0 1.5rem;
+  position: relative;
+}
+.drawing .holes i {
+  background: var(--text) padding-box;
+  border: 3px solid var(--ground);
+  box-sizing: content-box;
+  height: 0.7rem;
+  translate: 0 -50%;
+  width: 0.7rem;
+}
+.drawing .way-out {
+  align-self: center;
+  border-top: 1px solid var(--text);
+  grid-area: 1 / 4;
+  padding: 0.7rem 0 0 1.25rem;
+  position: relative;
+  translate: 0 50%;
+}
+.drawing .way-out::after {
+  background: var(--text);
+  content: "";
+  height: 0.7rem;
+  position: absolute;
+  right: 0;
+  top: -0.375rem;
+  width: 0.7rem;
+}
+.drawing .way-out span {
+  color: var(--faint);
+  display: block;
+  text-transform: none;
+}
+.drawing .notes {
+  display: grid;
+  grid-area: 3 / 1 / 4 / -1;
+  grid-template-columns: subgrid;
+}
+.drawing .notes li {
+  align-content: start;
+  border-left: 1px solid var(--line);
+  display: grid;
+  gap: 1rem;
+  padding: 3.75rem 1.5rem 0 1.25rem;
+  position: relative;
+}
+.drawing .notes li:nth-child(2) {
+  grid-column: 2 / 4;
+}
+/* Up to the line that leads out of the machine */
+.drawing .notes li:last-child::before {
+  background: var(--line);
+  content: "";
+  height: calc(var(--tall) / 2);
+  left: -1px;
+  position: absolute;
+  top: calc(var(--tall) / -2);
+  width: 1px;
+}
+
+/* Loose questions, straight answers. Each one is as grey as another cube of the block. */
+.questions {
+  display: grid;
+  gap: 0.9rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: clamp(3rem, 5vw, 4.5rem);
+}
+.questions li {
+  display: grid;
+}
+.questions li[data-open] {
+  z-index: 1;
+}
+.questions .card {
+  --cut: 22px;
+  min-height: 21rem;
+  rotate: var(--tilt);
+  transition:
+    color 0.15s,
+    rotate 0.5s var(--snap),
+    translate 0.5s var(--snap);
+  translate: var(--slip);
+}
+.questions li:nth-child(1) .card {
+  --shade: #dbdce1;
+  --slip: 0 0.6rem;
+  --tilt: -2.4deg;
+}
+.questions li:nth-child(2) .card {
+  --shade: #c3c5cd;
+  --slip: 0.3rem -0.5rem;
+  --tilt: 1.7deg;
+}
+.questions li:nth-child(3) .card {
+  --shade: #e4e5e9;
+  --slip: -0.2rem 0.9rem;
+  --tilt: 3.1deg;
+}
+.questions li:nth-child(4) .card {
+  --shade: #cdced5;
+  --slip: 0.4rem 0.7rem;
+  --tilt: 1.9deg;
+}
+.questions li:nth-child(5) .card {
+  --shade: #e0e1e6;
+  --slip: 0 1.2rem;
+  --tilt: -2.9deg;
+}
+.questions li:nth-child(6) .card {
+  --shade: #b9bbc5;
+  --slip: -0.3rem 0.2rem;
+  --tilt: -1.3deg;
+}
+.questions li[data-answered] .card {
+  --slip: 0 0;
+  --tilt: 0deg;
+}
+.questions .card::before {
+  background: var(--shade);
+  border-color: var(--shade);
+}
+.questions button {
+  display: flex;
+  flex-direction: column;
+  font: 400 clamp(1.35rem, 2.25cqi, 2.25rem) / 1.02 var(--wide);
+  height: 100%;
+  inset: 0;
+  justify-content: space-between;
+  letter-spacing: -0.045em;
+  padding: 1.25rem;
+  position: absolute;
+  width: 100%;
+}
+.questions button span {
+  font: 400 0.8125rem/1 var(--mono);
+  letter-spacing: 0;
+}
+.questions button b {
+  font-weight: inherit;
+  padding-right: 1.5rem;
+  text-wrap: balance;
+}
+.questions p {
+  color: var(--grey);
+  padding: 3rem 2rem 9.5rem 1.25rem;
+  pointer-events: none;
+  position: relative;
+  visibility: hidden;
+}
+.questions li[data-open] .card {
+  --cut: 44px;
+  --shade: var(--black);
+  color: var(--white);
+}
+.questions li[data-open] p {
+  visibility: visible;
+}
+.questions :focus-visible {
+  outline-offset: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .questions li[data-open] p {
+    animation: sharpen 0.45s 0.05s var(--snap) backwards;
+  }
+}
+
+/* The way out: the picture fills the section, and the gap in it is where the next one goes. */
+.next {
+  --above: calc(var(--bar) + clamp(2rem, 6svh, 5rem));
+  --below: clamp(2rem, 3vw, 3rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  /* One screen together with the footer */
+  min-height: max(100svh - 4.85rem, 34rem);
+}
+.next::before {
+  flex: none;
+}
+/* Leaves the right third to the cube and the gap it falls into. */
+.next .headline {
+  --most: min(21.5svh, 10.4cqi);
+}
+.next .still {
+  inset: 0;
+  margin: 0;
+  position: absolute;
+}
+/* A little wider than the page, so that the falling cube is beside the headline. */
+.next .still img {
+  height: 100%;
+  mask: linear-gradient(transparent, #000 30%, #000 60%, transparent);
+  max-width: none;
+  object-fit: cover;
+  object-position: 74% 50%;
+  width: 113%;
+}
+.next .sharpen {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  justify-content: space-between;
+  margin-top: 6rem;
+}
+.next .text {
+  color: var(--text);
+  font-size: 1.25rem;
+}
+.next .button {
+  min-height: 4rem;
+  min-width: min(100%, 20rem);
+}
+
+/* Not enough room for five panels side by side: they lie on top of each other. */
+@media (width < 72rem) {
+  .stages {
+    background: none;
+    border-bottom: 1px solid #9fa1ab;
+    flex-direction: column;
+    height: auto;
+  }
+  .stages li {
+    background: #cbccd0;
+    border-left: 0;
+    border-top: 1px solid #9fa1ab;
+    flex: none;
+  }
+  .stages li[data-open] {
+    height: 30rem;
+  }
+  .stages h3 {
+    position: static;
+  }
+  .stages li[data-open] h3 {
+    height: 100%;
+  }
+  .stages button {
+    align-items: baseline;
+    flex-direction: row;
+    font-size: 1.5rem;
+    gap: 1.25rem;
+    justify-content: flex-start;
+    min-height: 4.25rem;
+    padding: 1.3rem var(--edge);
+    position: relative;
+    z-index: 1;
+  }
+  .stages li[data-open] button {
+    height: 100%;
+  }
+  .stages img {
+    display: none;
+  }
+  .stages li[data-open] img {
+    display: block;
+    left: 14%;
+    mask: linear-gradient(90deg, transparent, #000 14% 72%, transparent);
+  }
+  .stages .body {
+    display: none;
+    padding-right: var(--edge);
+    width: 20rem;
+  }
+  .stages li[data-open] .body {
+    display: grid;
+  }
+}
+@media (width < 60rem) {
+  .hero {
+    container-type: inline-size;
+    height: auto;
+  }
+  .hero .layout {
+    grid-template: auto 17.5rem auto auto / repeat(2, minmax(0, 1fr));
+    height: auto;
+    padding-bottom: 3.5rem;
+  }
+  .hero .headline {
+    grid-area: 1 / 1 / 4 / -1;
+  }
+  .hero .intake {
+    grid-area: 4 / 1 / 5 / -1;
+    margin-top: 1.5rem;
+    max-width: none;
+    padding-right: 0;
+  }
+  .hero .strata {
+    grid-area: 2 / 1;
+    margin-right: 8%;
+  }
+  .strata .plain {
+    display: none;
+  }
+  /* From the lower edge of the first line to the end of the gap after it */
+  .hero .stand {
+    --first: calc(100cqi / 9.3 * 0.86);
+    bottom: auto;
+    height: calc(var(--first) * 0.2 + 17rem);
+    left: 58%;
+    top: calc(var(--bar) + 1rem + var(--first) * 0.8);
+    width: 40%;
+  }
+  .site .inner {
+    grid-template-columns: 1fr;
+  }
+  .site .facts {
+    height: auto;
+    padding: 0.25rem 0 1.5rem;
+  }
+  .site .preview {
+    height: 15rem;
+  }
+  .questions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (width < 48rem) {
+  .hero .stand {
+    --first: calc(100cqi / 5.7 * 0.86 * 2);
+  }
+  .deploy-form.compact {
+    gap: 0.6rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deploy-form.compact .main::before {
+    border-right: 1px solid var(--line);
+  }
+  .site .head {
+    display: block;
+    padding: 1.1rem 0 0.9rem 2.2rem;
+  }
+  .site .number {
+    top: 1.5rem;
+  }
+  .site h3 {
+    font-size: max(1.25rem, min(1.5rem, (100cqi - 2.6rem) / var(--em)));
+    padding: 0;
+  }
+  .site h3 a {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .site .when {
+    margin-top: 0.5rem;
+  }
+  .site .body {
+    transition: none;
+  }
+  .meters > div {
+    padding-right: 1rem;
+  }
+  .aside,
+  .first > * {
+    grid-column: 1 / -1;
+  }
+  .why .aside {
+    grid-column: 1 / -1;
+  }
+  .why .still {
+    margin-top: 0;
+  }
+  /* The picture above, and the text below it */
+  .stages li[data-open] {
+    height: auto;
+  }
+  .stages li[data-open] button {
+    height: auto;
+  }
+  .stages li[data-open] img {
+    height: max(33rem, 138cqi);
+    left: 50%;
+    mask: linear-gradient(#000 84%, transparent 97%);
+    top: -2.5rem;
+    translate: -30%;
+  }
+  .stages .body {
+    padding: calc(max(33rem, 138cqi) - 9rem) var(--edge) 1.75rem;
+    position: relative;
+    width: auto;
+  }
+  .stages .figure {
+    font-size: 2.6rem;
+  }
+  /* The parts two by two, the way out below them, and then the notes */
+  .drawing {
+    display: block;
+  }
+  .drawing .inside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    height: auto;
+  }
+  .drawing .inside li {
+    min-height: 8.5rem;
+  }
+  .drawing .inside li:nth-child(odd) {
+    border-left: 0;
+  }
+  .drawing .inside li:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .drawing .holes {
+    padding: 0 calc(var(--cut) + 0.4rem) 0 0.4rem;
+  }
+  .drawing .way-out {
+    border-left: 1px solid var(--text);
+    border-top: 0;
+    margin: 0 0 3rem 50%;
+    padding: 1.75rem 0 0 1rem;
+    translate: none;
+  }
+  .drawing .way-out::after {
+    left: -0.375rem;
+    right: auto;
+    top: 100%;
+  }
+  .drawing .notes {
+    display: grid;
+    gap: 2.25rem;
+    grid-template-columns: 1fr;
+  }
+  .drawing .notes li,
+  .drawing .notes li:nth-child(2) {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    gap: 0.75rem;
+    grid-column: auto;
+    padding: 1rem 0 0;
+  }
+  .drawing .notes li:last-child::before {
+    content: none;
+  }
+  .questions {
+    gap: 0.6rem;
+    grid-template-columns: 1fr;
+  }
+  .questions .card {
+    min-height: 0;
+    /* A long, narrow card needs less to look just as loose. */
+    rotate: calc(var(--tilt) * 0.55);
+    translate: none;
+  }
+  .questions li[data-open] .card {
+    --cut: 28px;
+  }
+  .questions button {
+    align-items: baseline;
+    flex-direction: row;
+    gap: 1rem;
+    justify-content: flex-start;
+    min-height: 5rem;
+    padding: 1.6rem 1rem;
+    position: static;
+  }
+  .questions p {
+    display: none;
+    padding: 0 2rem 1.75rem 3.1rem;
+  }
+  .questions li[data-open] p {
+    display: block;
+  }
+  .machine .still + .headline {
+    margin-top: -6rem;
+  }
+  .next .sharpen {
+    align-items: stretch;
+    flex-direction: column;
+    margin-top: 20rem;
+  }
+}
+/* A phone on its side: the form takes the place of the list, or it would be far below the first screen. */
+@media (width < 60rem) and (height < 34rem) and (orientation: landscape) {
+  .hero .headline {
+    --size: min(100cqi / var(--em), 7rem);
+  }
+  .hero .headline .phrase {
+    display: inline-block;
+  }
+  .hero .layout {
+    grid-template-rows: auto minmax(15rem, auto) auto;
+    padding-bottom: 2rem;
+  }
+  .hero .intake {
+    align-content: center;
+    grid-area: 2 / 1 / 3 / -1;
+    margin: 0;
+    padding-block: 0.9rem 0.6rem;
+    width: 56%;
+  }
+  .hero .strata,
+  .hero .wires {
+    display: none;
+  }
+  .hero .stand {
+    --first: calc(100cqi / 9.3 * 0.86);
+    height: calc(var(--first) * 0.2 + 14.5rem);
+  }
+}
+@media (forced-colors: active) {
+  .drawing .inside li:last-child {
+    background: Canvas;
+    color: CanvasText;
+  }
+}

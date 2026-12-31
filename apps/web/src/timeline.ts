@@ -55,6 +55,14 @@ export function durationOf(trace: Trace | null, stage: Stage): number | null {
   return segment && segment.end !== null ? segment.end - segment.start : null;
 }
 
+/** How far a deployment got, in seconds. Null if no stage has started. */
+export function extentOf({ stageTimings, status }: { stageTimings: StageTimings; status: string }, now: number) {
+  const trace = readTrace(stageTimings);
+  if (!trace) return null;
+  if (isActive(status)) return Math.max(0, (now - trace.origin) / 1000);
+  return trace.total ?? trace.segments.at(-1)?.start ?? 0;
+}
+
 /** The part of a trace that had happened at a given time. */
 export function visibleSegments(trace: Trace, at: number): { stage: Stage; start: number; end: number }[] {
   return trace.segments
@@ -107,6 +115,12 @@ export function formatDuration(seconds: number): string {
   if (value < 59.95) return `${value.toFixed(1)}s`;
   const whole = Math.round(value);
   return `${Math.floor(whole / 60)}m ${String(whole % 60).padStart(2, "0")}s`;
+}
+
+/** For something that is still counting: "7s" or "2m 05s". */
+export function formatClock(seconds: number): string {
+  const whole = Math.floor(seconds);
+  return whole < 60 ? `${whole}s` : `${Math.floor(whole / 60)}m ${String(whole % 60).padStart(2, "0")}s`;
 }
 
 export function formatChange(seconds: number): string {

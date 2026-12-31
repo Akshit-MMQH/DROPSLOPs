@@ -18,11 +18,9 @@ import {
 
 const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
 
-/**
- * Two deployments on one ruler. `at` is the moment being shown, in seconds since the first stage
- * started: the present for a running build, the playhead in a replay, or the end.
- */
-export function Timeline(props: {
+/** `at` is the moment being shown, in seconds since the first stage started: the present for a running
+ * build, the playhead in a replay, or the end. */
+interface Moment {
   trace: Trace | null;
   previous: Trace | null;
   cache: CacheReport | null;
@@ -32,10 +30,14 @@ export function Timeline(props: {
   replaying: boolean;
   selected: Stage | null;
   onSelect: (stage: Stage) => void;
-  /** Absent while there is nothing to replay. */
-  onScrub?: (at: number) => void;
-}) {
-  const { trace, previous, cache, at, active, failed, replaying, selected, onSelect, onScrub } = props;
+}
+
+const currentStage = ({ trace, at, active, replaying }: Moment) =>
+  trace && (active || replaying) ? stageAt(trace, at) : null;
+
+/** Two deployments on one ruler. `onScrub` is absent while there is nothing to replay. */
+export function Timeline({ onScrub, ...moment }: Moment & { onScrub?: (at: number) => void }) {
+  const { trace, previous, cache, at, active, failed, replaying, selected, onSelect } = moment;
   const [ruler, width] = useWidth();
 
   const total = trace?.total ?? at;
@@ -50,13 +52,13 @@ export function Timeline(props: {
   const segments = trace ? visibleSegments(trace, at) : [];
   // In a replay, the previous deployment runs along from the same starting line.
   const ghost = previous ? visibleSegments(previous, replaying ? at : Number.POSITIVE_INFINITY) : [];
-  const current = trace && (active || replaying) ? stageAt(trace, at) : null;
+  const current = currentStage(moment);
   const last = trace?.segments.at(-1);
 
   return (
-    <section className="timeline" aria-label="Deployment timeline">
+    <div className="timeline" role="group" aria-label="Deployment timeline">
       <div className="scope">
-        <div className="ruler" ref={ruler} aria-hidden="true">
+        <div className="seconds" ref={ruler} aria-hidden="true">
           {ticks(domain, width < 500 ? 5 : 10).map((time) => (
             <span key={time} style={{ left: percent(time, domain) }}>
               {time < 60 ? `${time}s` : `${Math.floor(time / 60)}m${time % 60 ? ` ${time % 60}s` : ""}`}
@@ -145,23 +147,14 @@ export function Timeline(props: {
           />
         )}
       </div>
-
-      <Readouts {...props} current={current} />
-    </section>
+    </div>
   );
 }
 
-function Readouts({
-  trace,
-  previous,
-  cache,
-  at,
-  active,
-  failed,
-  current,
-  selected,
-  onSelect,
-}: Parameters<typeof Timeline>[0] & { current: Stage | null }) {
+/** The five stages as tabs. Each one leads to its part of the log. */
+export function Readouts(moment: Moment) {
+  const { trace, previous, cache, at, active, failed, selected, onSelect } = moment;
+  const current = currentStage(moment);
   function moveFocus(event: KeyboardEvent<HTMLElement>) {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
     if (!step) return;
@@ -174,7 +167,7 @@ function Readouts({
 
   return (
     <ol className="readouts" onKeyDown={moveFocus}>
-      {STAGES.map((stage) => {
+      {STAGES.map((stage, index) => {
         const segment = trace?.segments.find((s) => s.stage === stage);
         const duration = durationOf(trace, stage);
         const before = durationOf(previous, stage);
@@ -192,13 +185,16 @@ function Readouts({
           <li key={stage}>
             <button
               type="button"
+              className="cut"
               disabled={!segment}
               aria-pressed={selected === stage}
               data-current={current === stage || undefined}
               onClick={() => onSelect(stage)}
             >
-              <span className="name">{LABELS[stage]}</span>
-              <span className={segment ? "value" : "value none"}>{value}</span>
+              <span className="name">
+                <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span> {LABELS[stage]}
+              </span>
+              <span className={/^\d/.test(value) ? "value" : "value none"}>{value}</span>
               {change !== null && <span className={`change ${classify(change)}`}>{formatChange(change)}</span>}
               {stage === "install" && segment && cache && <span className="cache">{describeCache(cache)}</span>}
               {change === null && before !== null && <span className="change">was {formatDuration(before)}</span>}

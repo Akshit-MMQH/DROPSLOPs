@@ -6,12 +6,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { followLog } from "../follow-log";
 import { compare, formatDuration, isActive, LABELS, readTrace, type Stage, STAGES, stageAt } from "../timeline";
 import type { DeploymentDetail } from "../types";
+import { CopyAddress } from "./copy-address";
 import { DeployButton } from "./deploy-button";
+import "./deployment.css";
+import { Headline } from "./headline";
 import { useNow, useShortcuts, useTicker } from "./hooks";
 import { addToGroups, type Jump, LogView } from "./log-view";
+import { PressView } from "./press-view";
+import { Stamp } from "./stamp";
 import { describeStatus, Status } from "./status";
 import { TimeAgo } from "./time-ago";
-import { Timeline } from "./timeline";
+import { Readouts, Timeline } from "./timeline";
 
 /** Lines arrive one by one. Adding them in batches keeps the page fast during a burst. */
 const RENDER_MS = 100;
@@ -163,84 +168,81 @@ export function DeploymentView({ initial }: { initial: DeploymentDetail }) {
       ? `Failed. ${errorReason}`
       : `${word}.`;
 
+  const moment = {
+    trace,
+    previous,
+    cache: deployment.cache,
+    at,
+    active,
+    failed,
+    replaying: playhead !== null,
+    selected,
+    onSelect: select,
+  };
+
   return (
     <article className="deployment">
       <p className="sr-only" role="status">
         {announcement}
       </p>
-      <header className="heading">
-        <div>
-          <h1>
-            <Link href={`/projects/${project.slug}`}>{project.name}</Link>
-          </h1>
+
+      <section className="part dark now">
+        <div className="upper">
+          <PressView
+            trace={trace}
+            at={at}
+            motion={active || playing ? "running" : playhead !== null ? "held" : "resting"}
+            speed={playing ? speed : 1}
+            live={deployment.isLive}
+            failed={failed}
+            expected={active ? (previous?.total ?? 0) : 0}
+          />
+          <Headline as="h1" lines={[[`*${project.name}*`]]} href={`/projects/${project.slug}`} wrap />
           <p className="sub">
             <Status deployment={deployment} />
             <span>
-              {deployment.branch} at{" "}
-              <a href={`${project.repoUrl}/commit/${deployment.commitSha}`} className="mono">
-                {deployment.commitSha.slice(0, 7)}
-              </a>
+              <Stamp commit={deployment.commitSha} />{" "}
+              <a href={`${project.repoUrl}/commit/${deployment.commitSha}`}>{deployment.commitSha.slice(0, 7)}</a> on{" "}
+              {deployment.branch}
             </span>
             <TimeAgo time={deployment.createdAt} />
           </p>
-        </div>
-        {trace && (active || trace.total !== null) && (
-          <p className="clock">
-            {at < 60 ? (
-              <>
-                {at.toFixed(1)}
-                <small>s</small>
-              </>
-            ) : (
-              formatDuration(at)
-            )}
-            <span>
-              {playhead !== null && total !== null ? `of ${formatDuration(total)}` : active ? "elapsed" : "total"}
-            </span>
-          </p>
-        )}
-      </header>
-
-      {failed && (
-        <div className="failure">
-          <h2>{failedStage ? `Failed during ${LABELS[failedStage].toLowerCase()}` : "Failed before it started"}</h2>
-          <p>{errorReason}</p>
-        </div>
-      )}
-
-      <Timeline
-        trace={trace}
-        previous={previous}
-        cache={deployment.cache}
-        at={at}
-        active={active}
-        failed={failed}
-        replaying={playhead !== null}
-        selected={selected}
-        onSelect={select}
-        onScrub={
-          canReplay
-            ? (position) => {
-                setPlaying(false);
-                setPlayhead(position >= total ? null : position);
-              }
-            : undefined
-        }
-      />
-
-      <div className="actions">
-        <p className="comparison">
-          <Comparison deployment={deployment} difference={difference} />
-          {deployment.cache?.status === "hit" && deployment.cache.savedMs > 0 && (
-            <>
-              {" "}
-              The cache saved {formatDuration(deployment.cache.savedMs / 1000)}, measured against the install
-              that filled it.
-            </>
+          {trace && (active || trace.total !== null) && (
+            <p className="clock">
+              {at < 60 ? (
+                <>
+                  {at.toFixed(1)}
+                  <small>s</small>
+                </>
+              ) : (
+                formatDuration(at)
+              )}
+              <span>
+                {playhead !== null && total !== null ? `of ${formatDuration(total)}` : active ? "elapsed" : "total"}
+              </span>
+            </p>
           )}
-          {deployment.filesDeletedAt && " Its files were deleted to save space, because newer deployments replaced it."}
-        </p>
-        <div className="buttons">
+          {failed && (
+            <div className="failure cut">
+              <h2 className="title">
+                {failedStage ? `Failed during ${LABELS[failedStage].toLowerCase()}` : "Failed before it started"}
+              </h2>
+              <p>{errorReason}</p>
+            </div>
+          )}
+          <div className="buttons">
+            {deployment.url && (
+              <a className="button primary" href={deployment.url} target="_blank" rel="noreferrer">
+                Visit site
+              </a>
+            )}
+            {!active && <DeployButton repoUrl={project.repoUrl} branch={deployment.branch} primary={failed} />}
+            {deployment.url && <CopyAddress url={deployment.url} name={project.name} />}
+          </div>
+        </div>
+
+        {/* Always there, so that nothing moves when the build ends */}
+        <div className="transport">
           {total !== null && (
             <>
               {playhead !== null && (
@@ -258,60 +260,80 @@ export function DeploymentView({ initial }: { initial: DeploymentDetail }) {
                   ))}
                 </select>
               </label>
-              <button type="button" onClick={toggleReplay} disabled={!canReplay}>
+              <button type="button" className="button" onClick={toggleReplay} disabled={!canReplay}>
                 {playing ? "Pause" : playhead !== null ? "Resume" : "Replay"}
               </button>
             </>
           )}
-          {!active && <DeployButton repoUrl={project.repoUrl} branch={deployment.branch} primary={failed} />}
-          {deployment.url && (
-            <a className="button primary" href={deployment.url} target="_blank" rel="noreferrer">
-              Visit site
-            </a>
-          )}
         </div>
-      </div>
-
-      {!connected && !loadedLog && (
-        <p className="connection" role="alert">
-          Connection lost. Reconnecting; the log will continue where it stopped.
-        </p>
-      )}
-
-      <div className={deployment.url ? "panels with-site" : "panels"}>
-        <LogView
-          groups={groups}
-          count={count}
-          selected={selected}
-          jump={jump}
-          growing={active || playing}
-          emptyMessage={
-            playhead !== null || active
-              ? "No output yet."
-              : deployment.logsDeletedAt
-                ? "This log was deleted, because the deployment is no longer recent."
-                : loadedLog
-                  ? "This deployment has no log."
-                  : "Loading the log…"
+        <Timeline
+          {...moment}
+          onScrub={
+            canReplay
+              ? (position) => {
+                  setPlaying(false);
+                  setPlayhead(position >= total ? null : position);
+                }
+              : undefined
           }
         />
-        {deployment.url && (
-          <section className="site" aria-labelledby="site-title">
-            <h2 id="site-title">
-              <a href={deployment.url} target="_blank" rel="noreferrer">
-                {new URL(deployment.url).host}
-              </a>
-            </h2>
-            <iframe
-              src={deployment.url}
-              title={`Preview of ${project.name}`}
-              // Same-origin refers to the site's own address, which is not this page's.
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-              loading="lazy"
-            />
-          </section>
+      </section>
+
+      <section className="part light times" aria-label="Stages">
+        <Readouts {...moment} />
+        <p className="text comparison">
+          <Comparison deployment={deployment} difference={difference} />
+          {deployment.cache?.status === "hit" && deployment.cache.savedMs > 0 && (
+            <>
+              {" "}
+              The cache saved {formatDuration(deployment.cache.savedMs / 1000)}, measured against the install that filled
+              it.
+            </>
+          )}
+          {deployment.filesDeletedAt && " Its files were deleted to save space, because newer deployments replaced it."}
+        </p>
+      </section>
+
+      <section className="part dark output">
+        <Headline lines={[["Build", "*log*"]]} />
+        {!connected && !loadedLog && (
+          <p role="alert">Connection lost. Reconnecting; the log will continue where it stopped.</p>
         )}
-      </div>
+        <div className={deployment.url ? "panels with-site" : "panels"}>
+          <LogView
+            groups={groups}
+            count={count}
+            selected={selected}
+            jump={jump}
+            growing={active || playing}
+            emptyMessage={
+              playhead !== null || active
+                ? "No output yet."
+                : deployment.logsDeletedAt
+                  ? "This log was deleted, because the deployment is no longer recent."
+                  : loadedLog
+                    ? "This deployment has no log."
+                    : "Loading the log…"
+            }
+          />
+          {deployment.url && (
+            <section className="result" aria-labelledby="site-title">
+              <h3 id="site-title" className="mono">
+                <a href={deployment.url} target="_blank" rel="noreferrer">
+                  {new URL(deployment.url).host}
+                </a>
+              </h3>
+              <iframe
+                src={deployment.url}
+                title={`Preview of ${project.name}`}
+                // Same-origin refers to the site's own address, which is not this page's.
+                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                loading="lazy"
+              />
+            </section>
+          )}
+        </div>
+      </section>
     </article>
   );
 }

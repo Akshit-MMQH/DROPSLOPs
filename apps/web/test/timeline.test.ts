@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compare, durationOf, formatChange, formatDuration, readTrace, stageAt, ticks, visibleSegments } from "../src/timeline.ts";
+import {
+  compare,
+  durationOf,
+  extentOf,
+  formatChange,
+  formatClock,
+  formatDuration,
+  readTrace,
+  stageAt,
+  ticks,
+  visibleSegments,
+} from "../src/timeline.ts";
 
 const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1) + seconds * 1000).toISOString();
 const stage = (start: number, end?: number) => ({
@@ -27,6 +38,14 @@ test("does not invent times that were not recorded", () => {
   assert.equal(durationOf(trace, "activate"), null);
 });
 
+test("knows how far a deployment got", () => {
+  const stageTimings = { clone: stage(0, 2), install: stage(3) };
+  assert.equal(extentOf({ status: "building", stageTimings }, Date.parse(at(9))), 9);
+  assert.equal(extentOf({ status: "failed", stageTimings }, Date.parse(at(9))), 3, "the last time that was recorded");
+  assert.equal(extentOf({ status: "ready", stageTimings: { clone: stage(0, 2) } }, 0), 2);
+  assert.equal(extentOf({ status: "queued", stageTimings: {} }, 0), null);
+});
+
 test("shows only what had happened at a moment of the replay", () => {
   const trace = readTrace({ clone: stage(0, 2), install: stage(3, 10) })!;
   assert.deepEqual(visibleSegments(trace, 2.5), [{ stage: "clone", start: 0, end: 2 }]);
@@ -43,6 +62,7 @@ test("compares only the stages that both deployments have", () => {
 
 test("formats durations and ruler marks", () => {
   assert.deepEqual([0.052, 7.34, 59.97, 125].map(formatDuration), ["52ms", "7.3s", "1m 00s", "2m 05s"]);
+  assert.deepEqual([0.9, 59.97, 125.5].map(formatClock), ["0s", "59s", "2m 05s"]);
   assert.deepEqual([3.4, -1.1, 0.04].map(formatChange), ["+3.4s slower", "−1.1s faster", "Same"]);
   assert.deepEqual(ticks(16, 8), [2, 4, 6, 8, 10, 12, 14]);
 });

@@ -37,7 +37,10 @@ export interface ProjectSummary {
 }
 
 export interface ProjectListItem extends ProjectSummary {
+  createdAt: Date;
   latest: DeploymentSummary | null;
+  /** What visitors get. Not the latest one while that is still building, or after it failed. */
+  live: DeploymentSummary | null;
 }
 
 export interface ProjectDetail extends ProjectSummary {
@@ -84,7 +87,7 @@ export function createViews(db: Db, sites: URL) {
   return {
     async projects(userId: string): Promise<ProjectListItem[]> {
       const own = eq(projects.ownerId, userId);
-      const [all, latest] = await Promise.all([
+      const [all, latest, live] = await Promise.all([
         db.select().from(projects).where(own),
         db
           .selectDistinctOn([deployments.projectId], getTableColumns(deployments))
@@ -92,15 +95,25 @@ export function createViews(db: Db, sites: URL) {
           .innerJoin(projects, eq(projects.id, deployments.projectId))
           .where(own)
           .orderBy(deployments.projectId, desc(deployments.createdAt)),
+        db
+          .select(getTableColumns(deployments))
+          .from(deployments)
+          .innerJoin(projects, eq(projects.activeDeploymentId, deployments.id))
+          .where(own),
       ]);
-      const byProject = new Map(latest.map((deployment) => [deployment.projectId, deployment]));
+      const find = (list: Deployment[], project: Project) => {
+        const deployment = list.find(({ projectId }) => projectId === project.id);
+        return deployment ? summarize(deployment, project) : null;
+      };
       return all
         .map((project) => {
-          const deployment = byProject.get(project.id);
+          const newest = find(latest, project);
           return {
             ...summarizeProject(project),
-            latest: deployment ? summarize(deployment, project) : null,
-            activity: (deployment?.createdAt ?? project.createdAt).getTime(),
+            createdAt: project.createdAt,
+            latest: newest,
+            live: find(live, project),
+            activity: (newest?.createdAt ?? project.createdAt).getTime(),
           };
         })
         .sort((a, b) => b.activity - a.activity)

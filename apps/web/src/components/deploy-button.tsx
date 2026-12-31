@@ -13,7 +13,7 @@ export function DeployButton({ repoUrl, branch, primary }: { repoUrl: string; br
     <span className="deploy">
       <button
         type="button"
-        className={primary ? "primary" : undefined}
+        className={primary ? "button primary" : "button"}
         disabled={pending}
         onClick={() =>
           start(async () => {

@@ -25,7 +25,7 @@ const Group = memo(function Group({ lines, count }: { lines: LogLine[]; count: n
   return (
     <div className="group">
       {lines.slice(0, count).map((line) => (
-        <div key={line.seq} className={`line ${line.stream}`} data-seq={line.seq} data-stage={line.stage}>
+        <div key={line.seq} className={`entry ${line.stream}`} data-seq={line.seq} data-stage={line.stage}>
           <span className="seq">{line.seq}</span>
           <time dateTime={line.time}>{new Date(line.time).toLocaleTimeString([], { hour12: false })}</time>
           <span className="stage">{line.stage && LABELS[line.stage].toLowerCase()}</span>
@@ -105,7 +105,7 @@ export const LogView = memo(function LogView(props: {
         })}
       </div>
       {growing && !following && count > 0 && (
-        <button type="button" className="follow" onClick={() => setFollowing(true)}>
+        <button type="button" className="button follow" onClick={() => setFollowing(true)}>
           Follow newest lines
         </button>
       )}
