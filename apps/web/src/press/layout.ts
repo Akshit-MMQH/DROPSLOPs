@@ -126,5 +126,38 @@ export function layOut(trace: Trace, at: number, expected = 0): Block {
   return { unit, side, height, count, layers, cubes, looks };
 }
 
+/** The rows of each stage in a block that is still waiting for its first build, and the air between them. */
+const WAITING = [3, 6, 4, 2, 1];
+const AIR = 2.5;
+
+/**
+ * Before anything was ever built: a whole block, but its layers hover above each other and wait to be pressed together.
+ * It takes one second to come together.
+ */
+export function apart(): Block {
+  const side = 13;
+  const order = orderOf(side);
+  const reach = (side - 1) / 2;
+  const count = WAITING.reduce((sum, rows) => sum + rows, 0) * order.length;
+  const cubes = new Float32Array(count * 4);
+  const looks = new Float32Array(count * 3);
+  let next = 0;
+  let bottom = 0;
+  WAITING.forEach((rows, stage) => {
+    for (let row = 0; row < rows; row++) {
+      for (const [x, z] of order) {
+        const depth = reach - Math.max(Math.abs(x), Math.abs(z));
+        const isInside = depth > 0 && row < rows - 1 && (row > 0 || stage === 0);
+        cubes.set([x, bottom + row + 0.5, z, next / count], next * 4);
+        // The cube above it always comes last, one whole row later.
+        looks.set([stage, depth, isInside ? (next + order.length) / count : NEVER], next * 3);
+        next++;
+      }
+    }
+    bottom += rows + AIR;
+  });
+  return { unit: 1, side, height: bottom - AIR, count, layers: [], cubes, looks };
+}
+
 /** For example "5 ms" or "1 s". */
 export const describeUnit = (unit: number) => (unit < 1000 ? `${unit} ms` : `${unit / 1000} s`);

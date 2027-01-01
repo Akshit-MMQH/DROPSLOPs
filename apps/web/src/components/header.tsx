@@ -6,27 +6,14 @@ import { useEffect, useRef } from "react";
 import { signOut } from "../actions";
 import { useShortcuts } from "./hooks";
 
-const SHORTCUTS = [
-  ["P", "Projects"],
-  ["N", "New project"],
-  ["↑ ↓", "Move through a list"],
-  ["1 to 5", "Jump to the logs of a stage"],
-  ["← →", "Move between stages"],
-  ["R", "Replay a finished deployment, or pause"],
-  ["Esc", "Leave the replay"],
-  ["?", "Show this list"],
-];
-
 export function Header({ login, signedOut }: { login: string | null; signedOut: boolean }) {
   const router = useRouter();
   const path = usePathname();
-  const shortcuts = useRef<HTMLDialogElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
 
   useShortcuts((key) => {
     if (path === "/login") return false;
-    if (key === "?") shortcuts.current?.showModal();
-    else if (key === "n") router.push("/new");
+    if (key === "n") router.push("/new");
     else if (key === "p") router.push("/");
     else if (key === "ArrowDown") return moveInList(1);
     else if (key === "ArrowUp") return moveInList(-1);
@@ -74,9 +61,6 @@ export function Header({ login, signedOut }: { login: string | null; signedOut: 
                   {label}
                 </Link>
               ))}
-              <button type="button" onClick={() => shortcuts.current?.showModal()}>
-                Shortcuts
-              </button>
               {leave}
             </nav>
             <button type="button" className="open" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
@@ -112,25 +96,6 @@ export function Header({ login, signedOut }: { login: string | null; signedOut: 
           ))}
         </nav>
         {leave}
-      </dialog>
-
-      <dialog ref={shortcuts} className="light" aria-labelledby="shortcuts-title">
-        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
-        <dl>
-          {SHORTCUTS.map(([key, action]) => (
-            <div key={key}>
-              <dt>
-                <kbd>{key}</kbd>
-              </dt>
-              <dd>{action}</dd>
-            </div>
-          ))}
-        </dl>
-        <form method="dialog">
-          <button type="submit" className="button">
-            Close
-          </button>
-        </form>
       </dialog>
     </>
   );

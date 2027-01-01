@@ -7,6 +7,11 @@ export interface Part {
   label: string;
 }
 
+/** Only writes what has changed, because this runs for every picture while the page moves. */
+function set(element: HTMLElement | null, name: string, value: string) {
+  if (element && element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
+}
+
 const pad = (value: number) => String(value).padStart(2, "0");
 
 /** Where you are on the page: a ruler along the edge, and one segment for each section, which also lead there. */
@@ -21,22 +26,23 @@ export function Gauge({ parts }: { parts: Part[] }) {
   useEffect(() => {
     let request = 0;
     let tops: number[] = [];
+    let whole = 0;
     const update = () => {
       request = 0;
-      const end = document.documentElement.scrollHeight - window.innerHeight;
+      const end = whole - window.innerHeight;
       const at = end > 0 ? Math.min(1, window.scrollY / end) : 0;
       // Moves from the top edge of the screen to the bottom edge, so that both ends of the page are reached.
       const line = window.scrollY + window.innerHeight * at;
+      const reading = window.scrollY + window.innerHeight * 0.4;
       const element = root.current;
       if (!element) return;
-      ruler.current?.style.setProperty("--at", at.toFixed(4));
-      ruler.current?.style.setProperty("--percent", String(Math.round(at * 100)));
+      set(ruler.current, "--at", at.toFixed(4));
+      set(ruler.current, "--percent", String(Math.round(at * 100)));
       element.querySelectorAll<HTMLElement>("li").forEach((segment, index) => {
         const from = tops[index] ?? 0;
-        const to = tops[index + 1] ?? document.documentElement.scrollHeight;
-        segment.style.setProperty("--done", Math.min(1, Math.max(0, (line - from) / (to - from))).toFixed(3));
+        const to = tops[index + 1] ?? whole;
+        set(segment, "--done", Math.min(1, Math.max(0, (line - from) / (to - from))).toFixed(3));
       });
-      const reading = window.scrollY + window.innerHeight * 0.4;
       setCurrent(Math.max(0, tops.findLastIndex((top) => top <= reading)));
     };
     const schedule = () => {
@@ -47,6 +53,7 @@ export function Gauge({ parts }: { parts: Part[] }) {
         const part = document.getElementById(id);
         return part ? part.getBoundingClientRect().top + window.scrollY : 0;
       });
+      whole = document.documentElement.scrollHeight;
       schedule();
     };
     const observer = new ResizeObserver(measure);

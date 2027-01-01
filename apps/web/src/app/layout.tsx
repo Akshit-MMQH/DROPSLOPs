@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { getUser } from "../api";
 import { Footer } from "../components/footer";
 import { Header } from "../components/header";
+import { SmoothScroll } from "../components/smooth-scroll";
 import { readSettings } from "../settings";
 import "./globals.css";
 
@@ -45,6 +46,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       suppressHydrationWarning
     >
       <body>
+        <SmoothScroll />
         <Header login={user?.login ?? null} signedOut={user === null} />
         <main id="main" tabIndex={-1}>
           {children}

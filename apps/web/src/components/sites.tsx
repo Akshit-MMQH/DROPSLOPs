@@ -14,7 +14,7 @@ import { TimeAgo } from "./time-ago";
 
 /** A pointer that only passes over a panel does not open it. */
 const INTENT_MS = 90;
-/** A site only starts to load once its panel stays open. */
+/** A site only starts to load once its panel stays open, and the page has come to rest. */
 const PREVIEW_MS = 350;
 
 /** Every project as a numbered panel. One is always open, so that nothing below them moves. */
@@ -238,19 +238,49 @@ function Preview({
 }) {
   const [wanted, setWanted] = useState(false);
   const [loaded, setLoaded] = useState<string>();
+  const frame = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const timer = setTimeout(() => setWanted(isOpen), isOpen ? PREVIEW_MS : 600);
-    return () => clearTimeout(timer);
+    if (!isOpen) {
+      const timer = setTimeout(() => setWanted(false), 600);
+      return () => clearTimeout(timer);
+    }
+    if (!frame.current) return;
+    // Starting a whole site keeps the browser busy for a moment, which would show while the page is moving.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let isNear = false;
+    const wait = () => {
+      clearTimeout(timer);
+      if (isNear) timer = setTimeout(load, PREVIEW_MS);
+    };
+    const observer = new IntersectionObserver(
+      (entries) => {
+        isNear = entries.at(-1)!.isIntersecting;
+        wait();
+      },
+      { rootMargin: "50% 0px" },
+    );
+    const stop = () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      window.removeEventListener("scroll", wait);
+    };
+    const load = () => {
+      stop();
+      setWanted(true);
+    };
+    observer.observe(frame.current);
+    window.addEventListener("scroll", wait, { passive: true });
+    return stop;
   }, [isOpen]);
   if (!url && stage) {
     return (
-      <div className="preview">
+      <div ref={frame} className="preview">
         <img src={STAGE_IMAGES[stage].src} alt="" loading="lazy" />
       </div>
     );
   }
   return (
-    <div className={url ? "preview" : "preview empty"}>
+    <div ref={frame} className={url ? "preview framed" : "preview empty"}>
       {url && wanted ? (
         <iframe
           key={version}

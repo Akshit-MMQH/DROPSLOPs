@@ -8,6 +8,8 @@ const YAW = 0.66;
 const PITCH = 0.2;
 /** How far around the pointer cubes come loose, compared to the width of the block. */
 const REACH = 0.36;
+/** Cubes are drawn from the front to the back, sorted into this many slices. */
+const SLICES = 64;
 /** The menu lies over the top of the picture, this many pixels high. Nothing bright may fall behind its words. */
 const ROOF = 56;
 
@@ -27,7 +29,7 @@ export interface Anchor {
 }
 
 export interface Press {
-  setBlock(block: Block, options: { live: boolean; loose: boolean; failed: boolean }): void;
+  setBlock(block: Block, options: { live: boolean; failed: boolean }): void;
   /** Shows the build `at` seconds after it started. `speed` is how many of those pass in a real second. */
   setClock(at: number, speed: number): void;
   setFrame(frame: Frame): void;
@@ -43,17 +45,14 @@ precision highp float;
 layout(location = 0) in vec3 corner;
 layout(location = 1) in vec3 side;
 layout(location = 2) in vec4 home;
-layout(location = 3) in vec3 look; // stage, depth, when it is covered
+layout(location = 3) in vec2 look; // stage, depth
 layout(location = 4) in vec4 loose;
 uniform mat4 view;
 uniform mat4 projection;
-uniform vec4 clock; // at, seconds of the build that pass during a fall, top of the picture, loose
+uniform vec3 clock; // at, seconds of the build that pass during a fall, top of the picture
 uniform float broken; // the stage that failed, or -1
 uniform float mirror;
 uniform float moment;
-uniform float settled; // everything earned before this has landed
-uniform vec3 openFrom; // the part of the block that the pointer has opened
-uniform vec3 openTo;
 out vec3 vLocal;
 out vec3 vWorld;
 flat out vec3 vX;
@@ -68,16 +67,9 @@ mat3 turn(vec3 axis, float angle) {
   return mat3(o*a.x*a.x+c, o*a.x*a.y+a.z*s, o*a.z*a.x-a.y*s, o*a.x*a.y-a.z*s, o*a.y*a.y+c, o*a.y*a.z+a.x*s, o*a.z*a.x+a.y*s, o*a.y*a.z-a.x*s, o*a.z*a.z+c);
 }
 void main() {
-  // Three of four cubes are somewhere inside, where nobody can see them.
-  if (look.z < settled && (any(lessThan(home.xyz, openFrom)) || any(greaterThan(home.xyz, openTo)))) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    return;
-  }
   vec4 r = vec4(chance(home.xyz, 1.0), chance(home.xyz, 2.0), chance(home.xyz, 3.0), chance(home.xyz, 4.0));
   float fallen = clamp((clock.x - home.w) / max(clock.y, 1e-4), 0.0, 1.0);
-  // Before the first build nothing is locked: every cube hangs somewhere on its way down.
-  fallen = mix(fallen, 0.08 + 0.8 * r.x, clock.w);
-  // Neither does a stage that failed. What it left behind stays in the air.
+  // A stage that failed does not land. What it left behind stays in the air.
   if (abs(look.x - broken) < 0.5) fallen = min(fallen, 0.45 + 0.5 * r.x);
   float angle = r.x * 6.2832, away = 3.0 + 9.0 * sqrt(r.y);
   vec3 from = vec3(cos(angle) * away, clock.z + 4.0 + 10.0 * r.z, sin(angle) * away);
@@ -92,7 +84,7 @@ void main() {
   mat3 flip = mat3(1.0, 0.0, 0.0, 0.0, mirror, 0.0, 0.0, 0.0, 1.0);
   vLocal = corner; vSide = side; vWorld = world;
   vX = flip * rotation[0]; vY = flip * rotation[1]; vZ = flip * rotation[2];
-  vLook = vec4(look.xy, max(loose.w, 1.0 - fallen), r.w);
+  vLook = vec4(look, max(loose.w, 1.0 - fallen), r.w);
   gl_Position = projection * view * vec4(world, 1.0);
 }`;
 
@@ -110,7 +102,6 @@ uniform vec4 lamp; // where the light on top is, and how strong
 uniform vec4 opening; // where the pointer has opened the block, and how far
 uniform vec2 extent; // width and height of the block
 uniform float mirror;
-uniform float gloom; // less light as long as nothing was ever built
 uniform vec2 roof; // the heights between which falling cubes come out of the dark
 out vec4 color;
 
@@ -165,7 +156,6 @@ void main() {
   metal += AMBER * close * (inside * (0.5 + 2.6 * own * own) + 2.4 * flying * max(dot(n, normalize(toOpening)), 0.0)) * mix(0.35, 1.0, seam);
   if (stage > 3.5) metal = mix(metal, AMBER * (1.0 + 0.7 * max(n.y, 0.0) + 0.5 * bevel) * mix(0.55, 1.0, seam), lamp.w * (1.0 - 0.6 * flying));
 
-  metal *= gloom;
   vec3 mapped = metal * (1.0 + metal * 0.12) / (1.0 + metal);
   mapped = pow(clamp(mapped * 1.18, 0.0, 1.0), vec3(1.0 / 2.2));
   float fade = mirror > 0.0 ? smoothstep(roof.x, roof.y, gl_FragCoord.y) : 0.42 * exp(-p.y * 7.0 / extent.y);
@@ -199,12 +189,14 @@ void main() {
   color = vec4(light, max(light.r, max(light.g, light.b)) * 0.5);
 }`;
 
-// Each face as two triangles, with its direction. Seen from outside, their corners run counterclockwise.
+// The corners of each face with its direction, and the two triangles between them. Seen from outside, they run
+// counterclockwise.
+const TRIANGLES = new Uint16Array([0, 1, 2, 3, 4, 5].flatMap((face) => [0, 1, 2, 0, 2, 3].map((corner) => face * 4 + corner)));
 const CORNERS = (() => {
   const data: number[] = [];
   for (let axis = 0; axis < 3; axis++) {
     for (const sign of [-1, 1]) {
-      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) {
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
         const corner = [0, 0, 0];
         const side = [0, 0, 0];
         corner[axis] = sign / 2;
@@ -277,20 +269,26 @@ export async function createPress(
   gl.bufferData(gl.ARRAY_BUFFER, CORNERS, gl.STATIC_DRAW);
   attribute(0, 3, 24, 0, 0);
   attribute(1, 3, 24, 12, 0);
-  const homes = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, homes);
-  attribute(2, 4, 16, 0, 1);
-  const looks = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, looks);
-  attribute(3, 3, 12, 0, 1);
-  const looseness = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, looseness);
-  attribute(4, 4, 16, 0, 1);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, TRIANGLES, gl.STATIC_DRAW);
+  /** The cubes of one picture, first those in the mirror and then all: place and time, look, offset and looseness. */
+  let packed = new Float32Array(0);
+  const instances = gl.createBuffer();
+  const startAt = (cube: number) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+    attribute(2, 4, 40, cube * 40, 1);
+    attribute(3, 2, 40, cube * 40 + 16, 1);
+    attribute(4, 4, 40, cube * 40 + 24, 1);
+  };
+  /** The cubes that can be seen, and in which slice of the block each one stands. */
+  let seen = new Uint16Array(0);
+  let slices = new Uint8Array(0);
+  /** For each slice, where its next cube belongs. */
+  const turns = new Uint16Array(SLICES + 1);
 
   let block: Block | null = null;
   let live = false;
   let broken = -1;
-  let hanging = false;
   let at = 0;
   let speed = 1;
   let frame: Frame = { x: 0.5, floor: 0.9, height: 0.8, width: 0.8 };
@@ -365,7 +363,7 @@ export async function createPress(
       const [x, y] = project(p, c.eye, c.right, c.up, c.back, c.zoom, c.shiftX, c.shiftY);
       return { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height };
     };
-    const lampOn = live && !hanging ? Math.min(1, Math.max(0, (at - endOf(block)) / Math.max(speed * FLIGHT, 1e-3))) : 0;
+    const lampOn = live ? Math.min(1, Math.max(0, (at - endOf(block)) / Math.max(speed * FLIGHT, 1e-3))) : 0;
     const top: Vector = [0, block.height + 0.4, 0];
 
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -398,28 +396,24 @@ export async function createPress(
     gl.uniformMatrix4fv(cubes.at("projection"), false, [
       (c.zoom * height) / width, 0, 0, 0, 0, c.zoom, 0, 0, -c.shiftX, -c.shiftY, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0,
     ]);
-    gl.uniform4f(cubes.at("clock"), at, speed * FLIGHT, c.tall, hanging ? 1 : 0);
+    gl.uniform3f(cubes.at("clock"), at, speed * FLIGHT, c.tall);
     gl.uniform1f(cubes.at("broken"), broken);
     gl.uniform3f(cubes.at("eye"), eye[0], eye[1], eye[2]);
     gl.uniform4f(cubes.at("lamp"), top[0], top[1], top[2], lampOn);
     gl.uniform4f(cubes.at("opening"), opening.at[0], opening.at[1], opening.at[2], opening.width * lampOn);
     gl.uniform2f(cubes.at("extent"), block.side, c.tall);
     gl.uniform1f(cubes.at("moment"), last / 1000);
-    gl.uniform1f(cubes.at("gloom"), hanging ? 0.22 : 1);
     gl.uniform2f(cubes.at("roof"), canvas.height - ROOF * ratio, canvas.height - ROOF * 2.2 * ratio);
-    // A stage that failed never covers anything.
-    const landed = Math.min(at - speed * FLIGHT, broken < 0 ? NEVER : startOf(block));
-    gl.uniform1f(cubes.at("settled"), hanging ? -1 : landed);
-    gl.uniform3f(cubes.at("openFrom"), ...open.from);
-    gl.uniform3f(cubes.at("openTo"), ...open.to);
+    // The floor only mirrors the lower half.
+    const { count, low } = pack(block, c.tall / 2, back);
     gl.bindVertexArray(vertices);
     gl.enable(gl.CULL_FACE);
     for (const mirror of [-1, 1]) {
       if (mirror === 1) gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.frontFace(mirror === 1 ? gl.CCW : gl.CW);
       gl.uniform1f(cubes.at("mirror"), mirror);
-      // The floor only mirrors the lower half. Cubes are stored from the bottom to the top.
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, mirror === 1 ? block.count : cubesBelow(block, c.tall / 2));
+      startAt(mirror === 1 ? low : 0);
+      gl.drawElementsInstanced(gl.TRIANGLES, TRIANGLES.length, gl.UNSIGNED_SHORT, 0, mirror === 1 ? count : low);
     }
 
     if (!isProven) {
@@ -441,15 +435,54 @@ export async function createPress(
     return count === 0 ? 0 : (list[(count - 1) * 4 + 3] ?? 0);
   }
 
-  function cubesBelow({ cubes: list, count }: Block, limit: number) {
+  /**
+   * Hands over the cubes that can be seen. Three of four are somewhere inside, and some have not been earned yet.
+   * They are stored from the bottom to the top, which is also how the mirror gets the `low` ones below `limit`.
+   * The picture itself gets the nearest first, so that no time is spent on what they hide.
+   */
+  function pack(block: Block, limit: number, near: Vector) {
+    const { cubes: list, looks, count: all, side, height: tall } = block;
+    // A stage that failed never covers anything.
+    const landed = Math.min(at - speed * FLIGHT, broken < 0 ? NEVER : startOf(block));
+    const { from, to } = open;
+    const reach = side + tall * near[1];
+    let count = 0;
     let low = 0;
-    let high = count;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (list[middle * 4 + 1]! < limit) low = middle + 1;
-      else high = middle;
+    turns.fill(0);
+    for (let i = 0; i < all; i++) {
+      const o = i * 4;
+      const x = list[o]!;
+      const y = list[o + 1]!;
+      const z = list[o + 2]!;
+      if (list[o + 3]! >= at) break;
+      const isCovered = looks[i * 3 + 2]! < landed;
+      if (isCovered && (x < from[0] || y < from[1] || z < from[2] || x > to[0] || y > to[1] || z > to[2])) continue;
+      const depth = (x + loose[o]!) * near[0] + (y + loose[o + 1]!) * near[1] + (z + loose[o + 2]!) * near[2];
+      const slice = Math.min(SLICES - 1, Math.max(0, Math.floor(((reach - depth) / (reach + side)) * SLICES)));
+      seen[count] = i;
+      slices[count] = slice;
+      turns[slice + 1]!++;
+      count++;
+      if (y < limit) low = count;
     }
-    return low;
+    for (let slice = 1; slice < SLICES; slice++) turns[slice]! += turns[slice - 1]!;
+    for (let k = 0; k < count; k++) {
+      if (k < low) write(block, seen[k]!, k);
+      write(block, seen[k]!, low + turns[slices[k]!]!++);
+    }
+    gl!.bindBuffer(gl!.ARRAY_BUFFER, instances);
+    gl!.bufferSubData(gl!.ARRAY_BUFFER, 0, packed, 0, (low + count) * 10);
+    return { count, low };
+  }
+
+  function write({ cubes: list, looks }: Block, i: number, place: number) {
+    const p = place * 10;
+    for (let k = 0; k < 4; k++) {
+      packed[p + k] = list[i * 4 + k]!;
+      packed[p + 6 + k] = loose[i * 4 + k]!;
+    }
+    packed[p + 4] = looks[i * 3]!;
+    packed[p + 5] = looks[i * 3 + 1]!;
   }
 
   /** When the first cube of the last stage was earned. */
@@ -508,8 +541,6 @@ export async function createPress(
         open.to[k] = Math.max(open.to[k]!, block.cubes[o + k]! + 1.5);
       }
     }
-    gl!.bindBuffer(gl!.ARRAY_BUFFER, looseness);
-    gl!.bufferSubData(gl!.ARRAY_BUFFER, 0, loose);
   }
 
   function loop(now: number) {
@@ -552,7 +583,6 @@ export async function createPress(
       block = next;
       live = options.live;
       broken = options.failed && next.count > 0 ? next.looks[(next.count - 1) * 3]! : -1;
-      hanging = options.loose;
       if (loose.length !== next.count * 4) {
         // A running build only adds cubes, so what is loose stays loose.
         const before = loose;
@@ -562,9 +592,14 @@ export async function createPress(
         loose.set(before.subarray(0, loose.length));
         pace.set(beforePace.subarray(0, pace.length));
       }
-      for (const [buffer, data] of [[homes, next.cubes], [looks, next.looks], [looseness, loose]] as const) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-        gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      if (seen.length < next.count) {
+        // With some room to spare, because a running build adds more cubes all the time.
+        const room = Math.ceil(next.count * 1.25);
+        seen = new Uint16Array(room);
+        slices = new Uint8Array(room);
+        packed = new Float32Array(room * 20);
+        gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+        gl.bufferData(gl.ARRAY_BUFFER, packed.byteLength, gl.DYNAMIC_DRAW);
       }
       wake();
     },
@@ -595,7 +630,8 @@ export async function createPress(
       wake();
       if (!hit) return null;
       const row = Math.min(Math.max(hit.place[1], 0), block.height - 0.01);
-      return block.layers.findIndex(({ bottom, rows }) => row >= bottom && row < bottom + rows);
+      const layer = block.layers.findIndex(({ bottom, rows }) => row >= bottom && row < bottom + rows);
+      return layer < 0 ? null : layer;
     },
     leave() {
       pointer = null;

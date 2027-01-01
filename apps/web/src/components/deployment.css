@@ -503,8 +503,8 @@ button.segment:hover:not(.failed, .running) {
   padding-block: 0.6rem;
 }
 .new .stand {
-  bottom: 9%;
-  height: 70%;
+  bottom: 11%;
+  height: 57%;
   right: 8%;
   width: 26%;
 }
@@ -599,8 +599,8 @@ button.segment:hover:not(.failed, .running) {
     font-size: 0.75rem;
   }
   .new .stand {
-    bottom: 3%;
-    height: 24rem;
+    bottom: 3.5%;
+    height: 21.5rem;
     right: 22%;
     width: 56%;
   }

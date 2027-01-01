@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import poster from "../images/press.webp";
 import type { Anchor, Press } from "../press/engine";
-import { layOut } from "../press/layout";
+import { apart, layOut } from "../press/layout";
 import type { Trace } from "../timeline";
 import { useReducedMotion } from "./hooks";
 
@@ -11,16 +11,6 @@ import { useReducedMotion } from "./hooks";
 const INTRO = 1.9;
 /** On a screen that is touched, the block closes again this long after the finger has gone. */
 const CLOSE_MS = 900;
-/** Shown before anything was ever built: loose material. */
-const NOTHING: Trace = {
-  origin: 0,
-  segments: [
-    { stage: "clone", start: 0, end: 2 },
-    { stage: "install", start: 2, end: 8 },
-    { stage: "build", start: 8, end: 10 },
-  ],
-  total: 10,
-};
 
 /**
  * A build as a block of cubes, drawn behind the text of the section it is in. It stands where the style sheet
@@ -28,7 +18,7 @@ const NOTHING: Trace = {
  */
 export function PressView({
   trace,
-  at,
+  at: seconds,
   motion,
   speed = 1,
   live,
@@ -66,14 +56,16 @@ export function PressView({
   const drawn = useEffectEvent((anchors: Anchor[]) => onDraw?.(anchors));
   const hovered = useEffectEvent((layer: number | null, x: number, y: number) => onLayer?.(layer, x, y));
 
-  const shown = trace ?? NOTHING;
+  const isEmpty = trace === null;
+  // The block that waits for the first build takes one second.
+  const at = isEmpty ? 1 : seconds;
   // A finished block has all its cubes from the start, and the clock decides which of them have arrived.
-  const growing = motion === "running" && shown.total === null;
-  const until = growing ? at : (shown.total ?? at);
+  const growing = motion === "running" && trace?.total === null;
+  const until = growing ? at : (trace?.total ?? at);
   const unit = useRef(1);
   const step = growing ? Math.floor((until * 1000) / unit.current) : until;
   // `step` instead of `until`, which changes with every picture.
-  const block = useMemo(() => layOut(shown, until, expected), [shown, step, expected]);
+  const block = useMemo(() => (trace ? layOut(trace, until, expected) : apart()), [trace, step, expected]);
   unit.current = block.unit;
 
   // Start and stop
@@ -164,21 +156,20 @@ export function PressView({
 
   useEffect(() => {
     if (state !== "ready") return;
-    press.current?.setBlock(block, { live, loose: trace === null, failed });
-  }, [state, block, live, trace, failed]);
+    press.current?.setBlock(block, { live, failed });
+  }, [state, block, live, failed]);
 
   // The clock. It runs on after the end, until the last cube has landed.
-  const clock = useRef({ at: 0, speed: 1, round });
-  const isEmpty = trace === null;
+  const clock = useRef({ at: 0, speed: 1, round, isEmpty });
   useEffect(() => {
     if (state !== "ready") return;
-    if (clock.current.round !== round) clock.current = { at: 0, speed: 1, round };
+    if (clock.current.round !== round || clock.current.isEmpty !== isEmpty) clock.current = { at: 0, speed: 1, round, isEmpty };
     const set = (now: number, pace: number, hasLanded = false) => {
-      clock.current = { at: now, speed: pace, round };
+      clock.current = { at: now, speed: pace, round, isEmpty };
       press.current?.setClock(now, pace);
       root.current?.toggleAttribute("data-landed", hasLanded && !isEmpty);
     };
-    if (motion !== "resting") return set(at, still ? 1e-3 : speed);
+    if (motion !== "resting" && !isEmpty) return set(at, still ? 1e-3 : speed);
 
     const landing = 1; // A little more than the fall itself
     const from = clock.current;

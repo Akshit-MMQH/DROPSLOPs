@@ -718,24 +718,6 @@ dialog {
 dialog::backdrop {
   background: rgb(0 0 0 / 0.78);
 }
-dialog h2 {
-  font: 400 1.6rem/1 var(--wide);
-  letter-spacing: -0.04em;
-  text-transform: uppercase;
-}
-dialog dl {
-  border-top: 1px solid var(--line);
-  margin: 1.5rem 0;
-}
-dialog dl div {
-  border-bottom: 1px solid var(--hair);
-  display: grid;
-  grid-template-columns: 6rem 1fr;
-  padding: 0.55rem 0;
-}
-kbd {
-  font: 500 0.875rem var(--mono);
-}
 .menu {
   clip-path: none;
   height: 100dvh;

@@ -346,11 +346,15 @@
   position: relative;
   text-transform: uppercase;
 }
+/* On the frame instead of the site in it, which is a lot larger: less work for every picture. */
+.preview.framed {
+  filter: grayscale(1);
+  transition: filter 0.5s;
+}
 .preview iframe {
   --scale: tan(atan2(100cqw + 1px, 1280px));
   background: #fff;
   border: 0;
-  filter: grayscale(1);
   height: calc((100cqh + 1px) / var(--scale));
   left: 0;
   opacity: 0;
@@ -358,9 +362,7 @@
   top: 0;
   transform: scale(var(--scale));
   transform-origin: 0 0;
-  transition:
-    filter 0.5s,
-    opacity 0.4s;
+  transition: opacity 0.4s;
   width: 1280px;
 }
 .preview img {
@@ -380,8 +382,8 @@
 .preview iframe.loaded {
   opacity: 1;
 }
-.site .inner:hover iframe,
-.site:has(a:focus-visible, button:focus-visible) iframe {
+.site .inner:hover .framed,
+.site:has(a:focus-visible, button:focus-visible) .framed {
   filter: none;
 }
 

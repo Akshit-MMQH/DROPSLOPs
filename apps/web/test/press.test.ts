@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeUnit, layOut, NEVER, unitFor } from "../src/press/layout.ts";
+import { apart, describeUnit, layOut, NEVER, unitFor } from "../src/press/layout.ts";
 import type { Trace } from "../src/timeline.ts";
 
 const trace: Trace = {
@@ -104,4 +104,29 @@ test("the shortest stage still gets a cube, and the longest build does not get t
   assert.equal(unitFor(491), 50);
   assert.equal(describeUnit(5), "5 ms");
   assert.equal(describeUnit(2000), "2 s");
+});
+
+test("before the first build, whole layers hover above each other", () => {
+  const { cubes, looks, count, side, height } = apart();
+  assert.equal(cubes.length, count * 4);
+  assert.equal(looks.length, count * 3);
+  const times = new Map<string, number>();
+  for (let i = 0; i < count; i++) times.set(cubes.subarray(i * 4, i * 4 + 3).join(), cubes[i * 4 + 3]!);
+  assert.equal(times.size, count);
+
+  const rows = new Map<number, number>();
+  for (let i = 0; i < count; i++) {
+    const [x, y, z, time] = cubes.subarray(i * 4, i * 4 + 4) as unknown as [number, number, number, number];
+    rows.set(y, (rows.get(y) ?? 0) + 1);
+    // The engine relies on the order, from the bottom to the top and one after the other.
+    assert.ok(time >= 0 && time < 1 && y + 0.5 <= height);
+    if (i > 0) assert.ok(cubes[i * 4 - 3]! <= y && cubes[i * 4 - 1]! < time);
+    const around = [[x - 1, y, z], [x + 1, y, z], [x, y, z - 1], [x, y, z + 1], [x, y - 1, z], [x, y + 1, z]].map((place) => times.get(place.join()));
+    if (y < 1) around[4] = 0; // The floor
+    const covered = around.includes(undefined) ? NEVER : Math.max(...(around as number[]));
+    assert.ok(Math.abs(looks[i * 3 + 2]! - covered) < 1e-6);
+  }
+  assert.ok([...rows.values()].every((cubes) => cubes === side ** 2));
+  const heights = [...rows.keys()];
+  assert.equal(heights.filter((y, i) => i > 0 && y - heights[i - 1]! > 1).length, 4);
 });
