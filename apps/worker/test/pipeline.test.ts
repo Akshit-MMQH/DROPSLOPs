@@ -5,10 +5,11 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
+import { BUILDER_IMAGE, checkNetwork, docker } from "@dropslop/containers";
 import { dependencyCaches, deployments, environmentVariables, projects } from "@dropslop/db";
 import { eq, inArray } from "drizzle-orm";
 import { cleanUp } from "../src/cleanup.ts";
-import { BUILDER_IMAGE, checkNetwork, docker } from "../src/container.ts";
+import { BUILD_NETWORK } from "../src/container.ts";
 import { uploadFile } from "../src/storage.ts";
 import { recover, runDeployment } from "../src/pipeline.ts";
 import {
@@ -50,7 +51,7 @@ before(async () => {
   await Promise.all([
     setUp(context),
     docker(["run", "--detach", "--rm", `--name=${HOST_PROGRAM}`, "--network=host", BUILDER_IMAGE,
-      "node", "-e", "require('net').createServer().listen(18099, '0.0.0.0')"]),
+      "node", "-e", "require('net').createServer().listen({ port: 18099, host: '0.0.0.0', reusePort: true })"]),
   ]);
 });
 after(async () => {
@@ -237,7 +238,7 @@ describe("build pipeline", { concurrency: 4 }, () => {
   });
 
   it("only builds on a network without a way to this machine", async () => {
-    await checkNetwork();
+    await checkNetwork(BUILD_NETWORK);
     const name = "dropslop-test-open";
     await docker(["network", "rm", name]).catch(() => {});
     await docker(["network", "create", "--internal", name]);

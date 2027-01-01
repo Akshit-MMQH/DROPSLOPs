@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { addressKeys, loadEnv, resolveAddresses } from "@dropslop/config";
+import { BUILDER_IMAGE, checkNetwork, docker } from "@dropslop/containers";
 import { deployments } from "@dropslop/db";
 import {
   BUILD_QUEUE,
@@ -14,7 +15,7 @@ import {
 import { Worker } from "bullmq";
 import { eq } from "drizzle-orm";
 import { cleanUp } from "./cleanup.ts";
-import { BUILDER_IMAGE, checkNetwork, docker } from "./container.ts";
+import { BUILD_NETWORK } from "./container.ts";
 import { type PipelineContext, recover, runDeployment } from "./pipeline.ts";
 
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -76,7 +77,9 @@ const server = createServer(async (request, response) => {
 server.listen(env.WORKER_PORT, "127.0.0.1");
 await once(server, "listening");
 
-await checkNetwork();
+await checkNetwork(BUILD_NETWORK).catch((error: Error) => {
+  throw new Error(`${error.message}. Run \`docker compose up --detach\` to replace it.`);
+});
 await recover(context);
 
 // Builds that were saved but never reached the queue, for example because Redis lost its data.

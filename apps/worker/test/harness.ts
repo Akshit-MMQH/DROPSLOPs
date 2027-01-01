@@ -3,6 +3,7 @@ import { get, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { allKeys, loadEnv } from "@dropslop/config";
+import { BUILDER_IMAGE, docker } from "@dropslop/containers";
 import { buildLogs, createDb, type Db, deployments, environmentVariables, projects, runMigrations, users } from "@dropslop/db";
 import {
   createRedis,
@@ -14,7 +15,7 @@ import {
 } from "@dropslop/services";
 import { GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { asc, eq } from "drizzle-orm";
-import { BUILDER_IMAGE, docker, type Limits } from "../src/container.ts";
+import { BUILD_NETWORK, type Limits } from "../src/container.ts";
 import type { PipelineContext } from "../src/pipeline.ts";
 
 // Tests have their own database, bucket and worker id, so they never touch development data
@@ -66,7 +67,7 @@ export async function setUp(context: PipelineContext) {
   await tearDownRepos();
   const directory = fileURLToPath(new URL(".", import.meta.url));
   await docker([
-    "run", "--detach", "--rm", `--name=${REPOS}`, "--network=dropslop-builds",
+    "run", "--detach", "--rm", `--name=${REPOS}`, `--network=${BUILD_NETWORK}`,
     `--volume=${directory}fixtures:/fixtures:ro`,
     `--volume=${directory}serve-fixtures.sh:/serve.sh:ro`,
     BUILDER_IMAGE, "sh", "/serve.sh",

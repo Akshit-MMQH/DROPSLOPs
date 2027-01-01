@@ -22,7 +22,7 @@ import {
   parseGitHubUrl,
 } from "@dropslop/services";
 import { eq } from "drizzle-orm";
-import { BUILDER_IMAGE, docker } from "../src/container.ts";
+import { BUILDER_IMAGE, docker } from "@dropslop/containers";
 import { type PipelineContext, runDeployment } from "../src/pipeline.ts";
 import { summarize } from "./statistics.ts";
 

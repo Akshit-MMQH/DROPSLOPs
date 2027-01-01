@@ -52,7 +52,7 @@ async function main() {
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void stop());
   keepRunning("web", [next, "start", "-H", "127.0.0.1", "-p", String(env.WEB_PORT)], web);
-  for (const name of ["api", "worker", "sites"]) keepRunning(name, ["src/index.ts"], join(root, "apps", name));
+  for (const name of ["api", "worker", "sites", "workspace-manager"]) keepRunning(name, ["src/index.ts"], join(root, "apps", name));
   if (!(await waitForApps(STARTUP_TIMEOUT_MS))) {
     console.error("Not every health check passed. The apps keep running; see the messages above.");
   }

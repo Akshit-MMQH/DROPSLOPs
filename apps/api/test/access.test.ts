@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { loadEnv } from "@dropslop/config";
-import { type Db, deployments, environmentVariables, projects, sessions, users } from "@dropslop/db";
+import { type Db, deployments, environmentVariables, projects, sessions, users, workspaces } from "@dropslop/db";
 import { createRedis } from "@dropslop/services";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -50,6 +50,7 @@ let alice: string;
 let bob: string;
 let project: typeof projects.$inferSelect;
 let deployment: typeof deployments.$inferSelect;
+let workspace: typeof workspaces.$inferSelect;
 
 before(async () => {
   github.listen(0, "127.0.0.1");
@@ -71,6 +72,10 @@ before(async () => {
     .insert(deployments)
     .values({ projectId: project.id, commitSha: sha, branch: "main", status: "ready" })
     .returning()) as [typeof deployment];
+  [workspace] = (await db
+    .insert(workspaces)
+    .values({ ownerId: owner!.id, projectId: project.id, repoUrl: "x", branch: "main", status: "running" })
+    .returning()) as [typeof workspace];
   await db.insert(environmentVariables).values({ projectId: project.id, name: "TOKEN", encryptedValue: "x" });
 });
 after(async () => {
@@ -88,20 +93,24 @@ const routes = () =>
     ["GET", `/deployments/${deployment.id}/logs/stream`, 200],
     ["PUT", "/projects/hers/variables/NEW", 204],
     ["DELETE", "/projects/hers/variables/NEW", 204],
+    ["POST", `/workspaces/${workspace.id}/stop`, 200],
+    ["POST", `/workspaces/${workspace.id}/wake`, 202],
+    ["DELETE", `/workspaces/${workspace.id}`, 204],
   ] as const;
 
-const call = (method: "GET" | "PUT" | "DELETE", url: string, headers: Record<string, string>) =>
+const call = (method: "GET" | "PUT" | "POST" | "DELETE", url: string, headers: Record<string, string>) =>
   app.inject({ method, url, headers, ...(method === "PUT" && { payload: { value: "a value" } }) });
 
 test("answers nobody who has not signed in", async () => {
-  const everything = [...routes(), ["GET", "/projects", 0], ["GET", "/usage", 0], ["GET", "/me", 0], ["DELETE", "/projects/hers", 0]] as const;
+  const everything = [...routes(), ["GET", "/projects", 0], ["GET", "/workspaces", 0], ["GET", "/usage", 0], ["GET", "/me", 0], ["DELETE", "/projects/hers", 0]] as const;
   for (const [method, url] of everything) {
     for (const headers of [{}, as("x".repeat(43)), as(""), { authorization: "Basic abc" }]) {
       assert.equal((await call(method, url, headers)).statusCode, 401, `${method} ${url}`);
     }
   }
-  const post = await app.inject({ method: "POST", url: "/deployments", payload: { repoUrl: "https://github.com/a/b" } });
-  assert.equal(post.statusCode, 401);
+  for (const [url, payload] of [["/deployments", { repoUrl: "https://github.com/a/b" }], ["/workspaces", { project: "hers" }]] as const) {
+    assert.equal((await app.inject({ method: "POST", url, payload })).statusCode, 401, url);
+  }
   assert.equal((await app.inject("/health")).statusCode, 200);
 });
 
@@ -112,6 +121,10 @@ test("shows other users nothing, on every route", async () => {
     assert.ok(!answer.body.includes(project.id));
   }
   assert.deepEqual((await call("GET", "/projects", as(bob))).json(), []);
+  assert.deepEqual((await call("GET", "/workspaces", as(bob))).json(), []);
+  const create = await app.inject({ method: "POST", url: "/workspaces", headers: as(bob), payload: { project: "hers" } });
+  assert.equal(create.statusCode, 404, "a workspace for someone else's project");
+  assert.equal((await db.select().from(workspaces))[0]!.status, "running");
   assert.equal((await call("GET", "/usage", as(bob))).json().used.projects, 0);
   assert.equal((await db.select().from(environmentVariables)).length, 1, "nothing was changed");
 

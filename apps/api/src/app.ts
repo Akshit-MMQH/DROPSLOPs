@@ -11,6 +11,7 @@ import { projectRoutes } from "./projects.ts";
 import type { Quotas } from "./quotas.ts";
 import { variableRoutes } from "./variables.ts";
 import { createViews } from "./views.ts";
+import { type WorkspaceQuotas, workspaceRoutes } from "./workspaces.ts";
 
 export interface ApiOptions {
   db: Db;
@@ -21,6 +22,7 @@ export interface ApiOptions {
   /** Null when only this computer can reach the dashboard. Everything then belongs to one local user. */
   signIn: SignIn | null;
   quotas: Quotas;
+  workspaceQuotas: WorkspaceQuotas;
   health: () => Promise<HealthReport>;
   limits?: Partial<typeof LIMITS>;
   /** Only tests replace this. */
@@ -31,6 +33,7 @@ export interface ApiOptions {
 const LIMITS = {
   requestsPerMinute: 600,
   deploymentsPerMinute: 10,
+  workspaceStartsPerMinute: 10,
   signInsPerMinute: 10,
   logStreams: 10,
   allLogStreams: 200,
@@ -64,6 +67,13 @@ export function createApp(options: ApiOptions) {
     views,
     quotas,
     rate: new RateLimiter(limits.deploymentsPerMinute, 60),
+    fetchRefs: options.fetchRefs ?? fetchRefs,
+  });
+  workspaceRoutes(app, {
+    db,
+    redis,
+    quotas: options.workspaceQuotas,
+    rate: new RateLimiter(limits.workspaceStartsPerMinute, 60),
     fetchRefs: options.fetchRefs ?? fetchRefs,
   });
   logEventRoutes(app, { db, redis, limits });

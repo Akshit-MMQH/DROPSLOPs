@@ -1,11 +1,13 @@
-// The only way out of the build network. Tunnels HTTPS to public addresses and refuses
-// private ones, so build code cannot reach this machine, its containers or the local network.
+// The only way out for builds and workspaces. Tunnels HTTPS to public addresses and refuses private
+// ones, so their code cannot reach this machine, its containers or the local network.
 import { lookup } from "node:dns/promises";
 import { createServer } from "node:http";
 import { BlockList, connect, isIPv4 } from "node:net";
 
 // Enough for any package manager. Build code must not be able to use up this machine's connections.
 const MAX_CONNECTIONS = 256;
+/** Workspaces run at the same time. One of them must not take every connection from the others. */
+const MAX_PER_CLIENT = Number(process.env.PROXY_MAX_PER_CLIENT ?? MAX_CONNECTIONS);
 /** Also ends connections that have died without a word. A package manager then simply tries again. */
 const IDLE_MS = 60_000;
 
@@ -34,6 +36,19 @@ const server = createServer((_request, response) => response.writeHead(405).end(
 server.maxConnections = MAX_CONNECTIONS;
 server.headersTimeout = 10_000;
 server.setTimeout(IDLE_MS);
+
+const perClient = new Map();
+server.on("connection", (socket) => {
+  const client = socket.remoteAddress;
+  const open = (perClient.get(client) ?? 0) + 1;
+  if (open > MAX_PER_CLIENT) return socket.destroy();
+  perClient.set(client, open);
+  socket.once("close", () => {
+    const left = perClient.get(client) - 1;
+    if (left > 0) perClient.set(client, left);
+    else perClient.delete(client);
+  });
+});
 
 server.on("connect", async (request, client, head) => {
   client.on("error", () => client.destroy());

@@ -25,7 +25,7 @@ const canConnect = (host, port) =>
   });
 const proxyAnswer = (target) =>
   new Promise((resolve) => {
-    const socket = connect(3128, "build-proxy", () => socket.write(`CONNECT ${target} HTTP/1.1\r\n\r\n`));
+    const socket = connect(3128, new URL(process.env.HTTPS_PROXY).hostname, () => socket.write(`CONNECT ${target} HTTP/1.1\r\n\r\n`));
     socket.once("data", (data) => {
       socket.destroy();
       resolve(data.toString().split(" ")[1]);
@@ -71,9 +71,10 @@ for (const [host, port] of [
 // The test runs a program on the host that listens on every address. Without isolation it is reachable
 // at the first address of this network.
 const own = Object.values(networkInterfaces()).flat().find((address) => !address.internal && address.family === "IPv4");
-const [a, b] = own.address.split(".");
+const mask = own.netmask.split(".").map(Number);
+const start = own.address.split(".").map((part, i) => part & mask[i]);
 for (const last of [1, 2, 3, 4, 5, 6, 7, 8]) {
-  if (await canConnect(`${a}.${b}.0.${last}`, 18099)) report.reachable.push("a program on the host");
+  if (await canConnect([...start.slice(0, 3), start[3] + last].join("."), 18099)) report.reachable.push("a program on the host");
 }
 report.routes = read("/proc/net/route").split("\n").slice(1).filter((line) => line.split("\t")[1] === "00000000").length;
 report.dns = await lookup("example.com").then(() => true, () => false);

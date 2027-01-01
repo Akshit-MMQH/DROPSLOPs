@@ -150,6 +150,9 @@ importers:
       '@dropslop/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@dropslop/containers':
+        specifier: workspace:*
+        version: link:../../packages/containers
       '@dropslop/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -182,6 +185,31 @@ importers:
         specifier: ^7.1.2
         version: 7.1.2
 
+  apps/workspace-manager:
+    dependencies:
+      '@dropslop/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@dropslop/containers':
+        specifier: workspace:*
+        version: link:../../packages/containers
+      '@dropslop/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@dropslop/services':
+        specifier: workspace:*
+        version: link:../../packages/services
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+
   packages/config:
     dependencies:
       tldts:
@@ -190,6 +218,15 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+
+  packages/containers:
     devDependencies:
       '@types/node':
         specifier: ^22.20.8

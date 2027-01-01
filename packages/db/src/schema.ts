@@ -40,6 +40,17 @@ export const deploymentStage = pgEnum("deployment_stage", [
   "activate",
 ]);
 
+export const workspaceStatus = pgEnum("workspace_status", [
+  "creating",
+  "running",
+  "sleeping",
+  "waking",
+  "failed",
+  "deleted",
+]);
+
+export type WorkspaceStatus = (typeof workspaceStatus.enumValues)[number];
+
 export const logStream = pgEnum("log_stream", ["stdout", "stderr", "system"]);
 
 export type DeploymentStage = (typeof deploymentStage.enumValues)[number];
@@ -227,5 +238,33 @@ export const domains = pgTable(
   (t) => [
     index("domains_project_id_idx").on(t.projectId),
     check("domains_hostname_lowercase", sql`${t.hostname} = lower(${t.hostname})`),
+  ],
+);
+
+/** A container with a copy of a repository, for working on it. Deleted ones keep their row. */
+export const workspaces = pgTable(
+  "workspaces",
+  {
+    id: id(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Null after the project was deleted, which is only possible once the workspace is. */
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    repoUrl: text("repo_url").notNull(),
+    branch: text("branch").notNull(),
+    /** Only changed by `transition` in packages/services. */
+    status: workspaceStatus("status").notNull().default("creating"),
+    /** Why it failed, or why it fell asleep without being asked to. */
+    reason: text("reason"),
+    /** When the repository was complete in the volume. It is never cloned again after that. */
+    clonedAt: timestamptz("cloned_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("workspaces_owner_id_idx").on(t.ownerId),
+    index("workspaces_project_id_idx").on(t.projectId),
+    check("workspaces_failed_has_reason", sql`${t.status} <> 'failed' or ${t.reason} is not null`),
   ],
 );

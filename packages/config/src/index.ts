@@ -19,6 +19,7 @@ const schema = z.object({
   API_PORT: port,
   WORKER_PORT: port,
   SITES_PORT: port.default(4002),
+  WORKSPACE_MANAGER_PORT: port.default(4003),
   API_URL: z.url({ protocol: /^https?$/ }),
   DASHBOARD_URL: address.optional(),
   SITES_URL: address.optional(),
@@ -43,8 +44,14 @@ const schema = z.object({
   BUILD_DISK_MB: positiveInt.default(1536),
   MAX_OUTPUT_MB: positiveInt.default(100),
   MAX_CACHE_MB: positiveInt.default(500),
-  /** Another Docker runtime for builds, such as gVisor's "runsc". */
+  /** Another Docker runtime for builds and workspaces, such as gVisor's "runsc". */
   BUILD_RUNTIME: z.string().regex(/^[A-Za-z0-9._-]+$/).optional(),
+  WORKSPACE_CPUS: z.coerce.number().positive().default(2),
+  WORKSPACE_MEMORY_MB: positiveInt.default(2048),
+  WORKSPACE_DISK_MB: positiveInt.default(5000),
+  WORKSPACE_MAX_HOURS: z.coerce.number().positive().default(12),
+  MAX_AWAKE_WORKSPACES: positiveInt.default(2),
+  MAX_WORKSPACES: positiveInt.default(3),
   MAX_ACTIVE_BUILDS: positiveInt.default(3),
   MAX_BUILDS_PER_DAY: positiveInt.default(50),
   MAX_BUILD_MINUTES_PER_DAY: positiveInt.default(120),
