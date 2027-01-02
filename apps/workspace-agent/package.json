@@ -1,0 +1,20 @@
+{
+  "name": "@dropslop/workspace-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "@dropslop/shared": "workspace:*",
+    "node-pty": "1.1.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@dropslop/containers": "workspace:*",
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2"
+  }
+}

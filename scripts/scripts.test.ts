@@ -10,7 +10,7 @@ import { buildLogs, createDb, deployments, projects, runMigrations, sessions, us
 import { createStorage, ensureBucket, serviceKeys } from "@dropslop/services";
 import { createBackup, lastBackup } from "./backup.ts";
 import { readManifest, restoreBackup } from "./restore.ts";
-import { createSettings } from "./stack.ts";
+import { addKeys, createSettings } from "./stack.ts";
 import { tunnelConfig } from "./tunnel.ts";
 
 const DATABASE = "dropslop_test_backup";
@@ -128,7 +128,7 @@ test("creates settings that are ready to go public", () => {
   assert.ok(!Object.values(first).some((value) => value.includes("change-me")));
   assert.equal(new URL(first.DATABASE_URL!).password, first.POSTGRES_PASSWORD);
   assert.equal(new URL(first.REDIS_URL!).password, first.REDIS_PASSWORD);
-  for (const name of ["POSTGRES_PASSWORD", "REDIS_PASSWORD", "S3_SECRET_KEY", "ENCRYPTION_KEY"]) {
+  for (const name of ["POSTGRES_PASSWORD", "REDIS_PASSWORD", "S3_SECRET_KEY", "ENCRYPTION_KEY", "WORKSPACE_RELAY_TOKEN"]) {
     assert.ok(first[name]!.length >= 44 && first[name] !== second[name], name);
   }
   const live = {
@@ -139,12 +139,26 @@ test("creates settings that are ready to go public", () => {
   assert.throws(() => checkLaunch(loadEnv(launchKeys, { ...live, ...read(example.replace(/^(DASH|SITES_U|GITHUB|ALLOWED).*$/gm, "")) })), /random password/);
 });
 
+test("adds only the keys that are missing", () => {
+  const key = "k".repeat(43);
+  const old = `A=1\r\nENCRYPTION_KEY=${key}=\r\nB=2\r\n`;
+  const { env, added } = addKeys(old);
+  assert.deepEqual(added, ["WORKSPACE_RELAY_TOKEN"]);
+  assert.ok(env.startsWith(old.trimEnd()), "everything else stays as it is");
+  assert.match(env, /^WORKSPACE_RELAY_TOKEN=[0-9a-f]{64}$/m);
+  assert.deepEqual(addKeys(env), { env, added: [] });
+  assert.match(addKeys("WORKSPACE_RELAY_TOKEN=\nENCRYPTION_KEY=x").env, /^WORKSPACE_RELAY_TOKEN=[0-9a-f]{64}\nENCRYPTION_KEY=x$/);
+  assert.deepEqual(addKeys("", { ENCRYPTION_KEY: "x", WORKSPACE_RELAY_TOKEN: "y" }), { env: "", added: [] });
+});
+
 test("routes the dashboard and all sites through the tunnel", () => {
   const config = tunnelConfig(
     { dashboard: new URL("https://dash.example.com"), sites: new URL("https://example.net") },
-    { tunnelId: "abc", credentials: "C:\\Users\\a\\abc.json", webPort: 3000, sitesPort: 4002 },
+    { tunnelId: "abc", credentials: "C:\\Users\\a\\abc.json", webPort: 3000, sitesPort: 4002, gatewayPort: 4004 },
   );
   assert.match(config, /credentials-file: "C:\\\\Users\\\\a\\\\abc\.json"/);
+  // The first rule that fits is used.
+  assert.match(config, /ingress:\n {2}- hostname: "dash\.example\.com"\n {4}path: "\^\/workspace-socket\/"\n {4}service: "http:\/\/127\.0\.0\.1:4004"/);
   assert.match(config, /- hostname: "dash\.example\.com"\n {4}service: "http:\/\/127\.0\.0\.1:3000"/);
   assert.match(config, /- hostname: "\*\.example\.net"\n {4}service: "http:\/\/127\.0\.0\.1:4002"/);
   assert.match(config, /- service: http_status:404\n$/);

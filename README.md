@@ -47,7 +47,7 @@ Nobody has to sign in, because everything only listens on this computer.
 
 ### If something is in the way
 
-- **A port is taken.** The apps use 3000, 4000, 4001, 4002 and 4003, the containers 5432, 6379, 9000 and 9001.
+- **A port is taken.** The apps use 3000 and 4000 to 4004, the containers 4005, 5432, 6379, 9000 and 9001.
   Change the port in `.env`. The addresses further down in that file (`API_URL`, `DATABASE_URL`, `REDIS_URL`,
   `S3_ENDPOINT`) contain the ports too.
 - **`<name>.localhost` does not open.** Chrome, Edge and Firefox resolve it by themselves. Other programs may not.
@@ -64,6 +64,8 @@ flowchart LR
   subgraph machine [Your machine: everything listens on 127.0.0.1 only]
     cloudflared --> web["web :3000<br/>dashboard, session cookie"]
     cloudflared --> sites["sites :4002<br/>serves deployed files"]
+    cloudflared --> gateway["workspace gateway :4004<br/>connects browsers to terminals"]
+    gateway -->|session token| api
     web -->|session token| api["api :4000<br/>sign-in, ownership, quotas"]
     api -->|new builds| redis[(Redis<br/>queue, live logs)]
     api --> pg[(Postgres<br/>projects, logs,<br/>encrypted variables)]
@@ -83,11 +85,12 @@ flowchart LR
     build --> proxy
 
     subgraph own [One Docker network for each workspace]
-      workspace["workspace<br/>untrusted code, own volume"]
-      workspaceproxy[workspace proxy]
+      workspace["workspace with its agent<br/>untrusted code, own volume"]
+      workspaceproxy["workspace proxy<br/>and relay :4005"]
     end
     manager -->|docker| workspace
-    workspace --> workspaceproxy
+    gateway -->|token| workspaceproxy
+    workspaceproxy <--> workspace
   end
 
   api -->|branches, sign-in| github[(GitHub)]
@@ -112,22 +115,31 @@ A deployment goes through five stages. If any of them fails, the current site st
 | `apps/worker` | Builds deployments, and cleans up storage every hour |
 | `apps/sites` | Serves deployed sites |
 | `apps/workspace-manager` | Starts, stops and deletes the containers of development workspaces |
+| `apps/workspace-gateway` | Connects browsers to workspaces, after asking the API who may. No access to the database or to Docker. |
+| `apps/workspace-agent` | Runs inside each workspace, and does its files and terminals. Not trusted. |
 | `packages/config` | Settings, and the checks that a public setup has to pass |
 | `packages/db`, `packages/services` | Database schema, and what the apps share |
+| `packages/shared` | The messages between browser and workspace, and their checks |
 | `packages/containers` | How containers with untrusted code are locked down. Used for builds and workspaces. |
-| `docker/builder` | Image for builds, workspaces and their proxies |
+| `docker/builder` | Image for builds, workspaces, their proxies and the relay |
 | `docs/decisions.md` | Why some things are the way they are |
 | `scripts` | Start, backup, restore, tunnel |
 
 ## Development workspaces
 
-A workspace is a container with a clone of one of your projects, for working on it. It can only be used through the API so far:
-there is no editor, terminal or page in the dashboard yet.
+A workspace is a container with a clone of one of your projects, for working on it in the browser. The dashboard has no button to
+create one yet, so ask the API:
 
 ```sh
 curl http://127.0.0.1:4000/workspaces -H "content-type: application/json" -d '{"project": "<slug>"}'
-docker exec -it dropslop-workspace-<id> bash    # on this machine, to look inside
 ```
+
+Then open `http://127.0.0.1:3000/workspaces/<id>` with the `id` from the answer. The page shows up to 8 terminals. They belong to
+the workspace and not to the page: reload it, close it or lose the connection during an installation, and the installation goes on.
+When you come back, you see the same terminal with its latest 512 KB of output. Ctrl+F6 moves the keyboard out of the terminal.
+
+There is no file browser or editor yet, only the connection for one: list, read, write, rename, delete and watch, in
+[packages/shared](packages/shared/src/messages.ts).
 
 | State | |
 | --- | --- |
@@ -259,7 +271,8 @@ All of them are settings in `.env`, which [.env.example](.env.example) explains.
 | Logs and unused caches | Deleted after 30 days, except the log of the live site |
 
 There are also fixed limits. Each user: 10 deployments and 600 requests a minute, 10 open logs. Each visitor: 300
-requests a minute to the dashboard, 1200 to sites, 50 at once.
+requests a minute to the dashboard, 1200 to sites, 50 at once, and 60 attempts to connect to a workspace. Each workspace: 8
+terminals, 10 open pages.
 
 ## Backups
 
@@ -326,9 +339,9 @@ More about security is in [SECURITY.md](SECURITY.md#remaining-risks).
 | `pnpm health` | Check all running apps |
 | `pnpm db:generate` | Create a migration after editing `packages/db/src/schema.ts` |
 
-After changing `docker/builder`, raise the number of the image in `docker-compose.yml` and `packages/containers`, so that every
-installation builds it again. Run only one worker and one workspace manager for each database: at startup, they clean up after
-the one before.
+After changing `docker/builder`, `apps/workspace-agent` or `packages/shared`, raise the number of the image in
+`docker-compose.yml` and `packages/containers`, so that every installation builds it again. Run only one worker and one
+workspace manager for each database: at startup, they clean up after the one before.
 
 The API can be used directly from the same machine. When sign-in is on, it needs a session token:
 
@@ -346,7 +359,7 @@ curl http://127.0.0.1:4000/deployments -H "content-type: application/json" \
 | `GET /deployments/:id/logs/stream` | Server-Sent Events: `line`, `status`, `ping`, `end`. Continues after `Last-Event-ID`. |
 | `PUT`, `DELETE /projects/:slug/variables/:name` | There is no way to read a value. |
 | `GET /usage` | What you have used of your limits |
-| `GET /workspaces` | Yours, without deleted ones |
+| `GET /workspaces`, `GET /workspaces/:id` | Yours, without deleted ones |
 | `POST /workspaces` | `project` (its slug), and optionally `branch` |
 | `POST /workspaces/:id/stop`, `POST /workspaces/:id/wake` | |
 | `DELETE /workspaces/:id` | Deletes its files too |

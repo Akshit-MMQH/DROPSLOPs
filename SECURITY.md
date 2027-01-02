@@ -59,7 +59,11 @@ They run code from strangers' repositories like builds do, but for hours, next t
 | Filling the disk | Slower writing, a check every 30 seconds from outside, and 5 GB that stay free | "puts a workspace to sleep that takes up too much space" |
 | Using up the connections to the internet | A proxy apart from the one for builds, with a limit for each workspace | `proxy.test.ts` |
 | Containers that nobody knows about | The manager compares Docker with the database at startup and every 30 seconds | `kill.test.ts` |
-| Using someone else's workspace | The API limits every query to the owner | `access.test.ts` |
+| Using someone else's workspace | The API limits every query to the owner. The gateway asks it before it accepts a connection, and every 30 seconds after that. | `access.test.ts`, `gateway.test.ts`, `end-to-end.test.ts` |
+| Another website that opens a terminal in the visitor's browser | The gateway only accepts the exact `Origin` and `Host` of the dashboard | "refuses everyone else before there is a connection" |
+| A workspace that attacks the browser or the gateway | Every message is checked and written again, with limits for size and speed. The agent is given no secrets. | "ends a connection as soon as one side sends something that is not valid", "a hostile agent does not slow down the others", `relay.test.ts` |
+| Paths and links that lead out of the repository | The agent opens first, and then checks what it has opened | `files.test.ts`, "while a link constantly changes between inside and outside" |
+| Endless output that fills the memory | Limits in the agent and the gateway. The program waits, or the browser misses a part. | "stops reading from the agent, so that memory stays the same" |
 
 ## Remaining risks
 
@@ -71,6 +75,7 @@ They run code from strangers' repositories like builds do, but for hours, next t
   work on every file system, for example not on Btrfs, and was only tested with Docker Desktop.
 - **Builds and workspaces can reach the public internet** on port 443, workspaces for up to 12 hours at a time. A malicious
   dependency can send away the variables of its own project, and a user can spend that time on something else.
+- **An open terminal notices up to 30 seconds late** that its owner has signed out elsewhere or is no longer on the list.
 - **Masking is a safety net.** It misses values shorter than 8 characters and values that the build has changed.
 - **All sites share one domain**, and can set cookies for each other. See the README.
 - **Phishing:** allowed users can publish anything on your sites domain. Its reputation is yours.

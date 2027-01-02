@@ -16,6 +16,12 @@ const PROXY_ALIAS = "workspace-proxy";
 /** Keeps a workspace from filling the disk between two measurements. */
 const WRITE_MB_PER_SECOND = 50;
 
+/**
+ * The container lives as long as `sleep`, and its exit code says whether the time was up. The agent runs
+ * next to it, and is started again whenever it ends, because the code in the workspace can stop it.
+ */
+const MAIN = 'while :; do node /opt/dropslop/apps/workspace-agent/src/index.ts; sleep 1; done & exec sleep "$1"';
+
 const isId = (text: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(text);
 const lines = (text: string) => text.split("\n").filter(Boolean);
 
@@ -139,7 +145,10 @@ export class Box {
       `--mount=type=volume,source=${this.name},target=/workspace`,
       ...(device ? [`--device-write-bps=/dev/${device}:${WRITE_MB_PER_SECOND}mb`] : []),
       BUILDER_IMAGE,
-      "sleep",
+      "sh",
+      "-c",
+      MAIN,
+      "sh",
       String(Math.ceil(limits.maxHours * 60 * 60)),
     ];
     try {

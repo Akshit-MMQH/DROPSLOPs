@@ -35,7 +35,7 @@ export function proxy(request: NextRequest) {
   }
 
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
-  const policy = contentSecurityPolicy(nonce, settings.sites, process.env.NODE_ENV === "development");
+  const policy = contentSecurityPolicy(nonce, settings.sites, settings.gateway, process.env.NODE_ENV === "development");
   const headers = new Headers(request.headers);
   headers.set("content-security-policy", policy); // Next.js reads the nonce for its own scripts from here
   const response = NextResponse.next({ request: { headers } });

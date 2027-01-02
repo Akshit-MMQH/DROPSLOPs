@@ -5,7 +5,7 @@ import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_SERVER } from "next/constant
 export default function config(phase: string): NextConfig {
   // Validates the environment when the server starts. Builds and type checks do not need it.
   if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_SERVER) {
-    const env = loadEnv([...addressKeys, "API_URL", "GITHUB_CLIENT_ID"]);
+    const env = loadEnv([...addressKeys, "API_URL", "GITHUB_CLIENT_ID", "WORKSPACE_GATEWAY_PORT"]);
     const { dashboard, sites, isPublic } = resolveAddresses(env);
     // For src/settings.ts. Only these: this app has no use for passwords and keys, so it does not get them.
     Object.assign(process.env, {
@@ -14,6 +14,7 @@ export default function config(phase: string): NextConfig {
       SITES_URL: sites.origin,
       IS_PUBLIC: String(isPublic),
       GITHUB_CLIENT_ID: env.GITHUB_CLIENT_ID ?? "",
+      WORKSPACE_GATEWAY_PORT: String(env.WORKSPACE_GATEWAY_PORT),
     });
   }
   return {

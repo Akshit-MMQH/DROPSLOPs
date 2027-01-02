@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { get, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
-import { allKeys, loadEnv } from "@dropslop/config";
+import { loadEnv } from "@dropslop/config";
 import { BUILDER_IMAGE, docker } from "@dropslop/containers";
 import { buildLogs, createDb, type Db, deployments, environmentVariables, projects, runMigrations, users } from "@dropslop/db";
 import {
@@ -11,6 +11,7 @@ import {
   createStorage,
   createVault,
   ensureBucket,
+  serviceKeys,
   variableContext,
 } from "@dropslop/services";
 import { GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
@@ -28,7 +29,7 @@ export const limits: Limits = { timeoutSeconds: 240, cpus: 2, memoryMb: 1024, di
 
 /** The context for one test. Each gets its own worker id, because tests run at the same time. */
 export function createContext(workerId: string, overrides: Partial<Limits> = {}): PipelineContext {
-  const env = loadEnv(allKeys);
+  const env = loadEnv([...serviceKeys, "ENCRYPTION_KEY"]);
   const url = new URL(env.DATABASE_URL);
   url.pathname = DATABASE;
   return {

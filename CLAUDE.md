@@ -2,7 +2,7 @@ Project: Launchpad, a mini Vercel. Users paste a GitHub URL, watch the build liv
 
 Stack: TypeScript (strict), pnpm monorepo, Next.js + Tailwind dashboard, Fastify API, BullMQ + Redis, Postgres + Drizzle, Docker for builds, S3-compatible storage (MinIO locally, Cloudflare R2 online).
 
-Structure: apps/web, apps/api, apps/worker, apps/workspace-manager, apps/proxy, packages/db, packages/shared, packages/containers
+Structure: apps/web, apps/api, apps/worker, apps/workspace-manager, apps/workspace-gateway, apps/workspace-agent, apps/proxy, packages/db, packages/shared, packages/containers
 
 Rules:
 - Deployments are immutable. Never overwrite one. A project points to its active deployment.

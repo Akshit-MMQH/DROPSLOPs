@@ -255,8 +255,16 @@ describe("workspaces", { concurrency: 4 }, () => {
       for (const unknown of [box, foreign]) {
         await unknown.createVolume();
         const disk = await unknown.measure(signal);
-        await unknown.createNetwork();
-        await unknown.start(limits, disk, signal);
+        // The manager may remove the network before there is a container in it.
+        await waitFor("a container", async () => {
+          try {
+            await unknown.createNetwork();
+            return await unknown.start(limits, disk, signal);
+          } catch (error) {
+            if (/not found|No such network/i.test(String(error))) return null;
+            throw error;
+          }
+        });
       }
       await waitFor("the container to go", async () => (await box.state()) === null);
       await sleep(2000);

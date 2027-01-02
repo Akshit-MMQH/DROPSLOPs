@@ -98,6 +98,12 @@ export function workspaceRoutes(
     return rows.map(({ workspace, slug }) => summarizeWorkspace(workspace, slug));
   });
 
+  /** The workspace gateway also asks this, to find out who may connect to a workspace. */
+  app.get("/workspaces/:id", async (request, reply) => {
+    const found = await find(request.userId, request.params);
+    return found ? summarizeWorkspace(found.workspace, found.slug) : missing(reply);
+  });
+
   app.post("/workspaces", async (request, reply) => {
     // Before anything else, because each request makes one to GitHub.
     const wait = rate.take(request.userId);

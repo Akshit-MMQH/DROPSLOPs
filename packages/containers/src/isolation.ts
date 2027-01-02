@@ -1,8 +1,8 @@
 // How every container that runs code from a repository is locked down. Builds and workspaces both use this.
 import { docker } from "./docker.ts";
 
-/** Raise the number here and in docker-compose.yml after a change in docker/builder. */
-export const BUILDER_IMAGE = "dropslop-builder:2";
+/** Raise the number here and in docker-compose.yml after a change in docker/builder, apps/workspace-agent or packages/shared. */
+export const BUILDER_IMAGE = "dropslop-builder:3";
 
 const GATEWAY_MODE = "com.docker.network.bridge.gateway_mode_ipv4";
 /** For `docker network create`. What these do is explained in docker-compose.yml. */

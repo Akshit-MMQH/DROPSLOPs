@@ -4,7 +4,7 @@ import { waitForApps } from "./health.ts";
 import { prepareStack } from "./stack.ts";
 
 const STARTUP_TIMEOUT_MS = 90_000;
-const appNames = ["web", "api", "worker", "sites", "workspace-manager"];
+const appNames = ["web", "api", "worker", "sites", "workspace-manager", "workspace-gateway"];
 const apps: ChildProcess[] = [];
 
 function stopApps() {

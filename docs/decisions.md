@@ -3,6 +3,124 @@
 Why some things are the way they are. Newest topic first. To change a decision, add a new one and mark the old one as replaced.
 Older decisions, such as how builds are isolated, are explained in [README.md](../README.md) and [SECURITY.md](../SECURITY.md).
 
+## The connection between the browser and a workspace
+
+**Status: accepted on 2 January 2027, and built.**
+
+An agent runs in each workspace and does files and terminals. A gateway on the host connects browsers to it:
+
+browser → gateway (host, port 4004) → relay (in the container of the workspace proxy, port 4005) → agent → shell
+
+What is marked as measured was tried on 2 January 2027 with Docker 29.0.1 on Docker Desktop for Windows, and Chrome. Nothing was
+tried on a Linux server yet.
+
+### 1. A relay, instead of open ports or `docker exec`
+
+The gateway runs on the host, and a workspace is on a network without a way in. There were three ways to connect them:
+
+| | Why, or why not |
+| --- | --- |
+| Publish a port for each workspace | Gives up "no open ports", and every program on the machine could connect to it |
+| `docker exec` from the gateway | The app that talks to browsers would control Docker, which equals root on the machine |
+| **A relay in the container of the workspace proxy** | That container is already on the network of each workspace. Its only secret is the token for the relay itself. |
+
+Measured: the host reaches the relay's port, and a workspace cannot, at any of its addresses. The relay needs a token
+(`WORKSPACE_RELAY_TOKEN`), because other programs on the machine can reach it too. It removes the token and the visitor's cookies
+before it connects to a workspace, and only connects to addresses on its own networks.
+
+### 2. The gateway knows nothing and asks the API
+
+It has no access to the database or to Docker. For every connection it calls `GET /workspaces/:id` with the session of the
+visitor, so the rules about who owns what stay in one place. All checks happen before the connection is accepted:
+
+- the address of the workspace, and the `Host` header
+- the `Origin` header, which has to be exactly the dashboard. Browsers let any page open a WebSocket to any address and send the
+  cookies along, so this header is the only thing that tells another page apart.
+- the login and the owner. Someone else's workspace looks as if it did not exist.
+
+A connection can stay open for hours, so the same question is asked again every 30 seconds. After signing out in another window,
+an open terminal therefore works for up to 30 seconds more. If the API does not answer, connections stay until the third attempt
+in a row has failed, so a restart of the API interrupts nobody.
+
+### 3. The agent is not trusted
+
+It runs as the same user as the code in the workspace. That code can stop it, replace it or pretend to be it. Giving the agent a
+user of its own would need more rights in the container, and would protect nothing: whoever has a terminal can do all that the
+agent can do. So instead:
+
+- It is given no secrets. There is nothing to find.
+- The gateway checks each message in both directions against the schemas in `packages/shared`, and passes on what the check
+  returned and not what it received. Anything else ends the connection.
+- Each connection leads to one workspace, whose owner is the only one who sees what it says. A hostile agent can only lie to the
+  person who started it.
+
+A loop starts the agent again when it ends. Its terminals are lost in that case, but the workspace and its files are not.
+
+### 4. One WebSocket with JSON, and bytes as base64
+
+Messages have a `channel`: `files`, `terminal` or `events`. Base64 makes files and output a third larger, and in return there is
+one format and one check for all of it. Measured: checking the largest file, 2 MB, takes about 3 ms. Two formats, or a connection
+for each channel, would also have to be checked, limited and connected again separately.
+
+### 5. Terminals belong to the agent, not to the connection
+
+A terminal goes on when the browser leaves, and ends only when it is closed, its program ends or the workspace sleeps. The agent
+keeps the last 512 KB of its output and counts every byte. A page that was loaded again gets all of that. One that only lost its
+connection says how far it got, and gets the rest.
+
+Measured in Chrome: the page was loaded again during `npm install`, and about half a second later showed the same shell with the
+installation still running.
+
+What is kept is output, not a picture of the screen. Full-screen programs therefore may look wrong after a reload until they
+draw again. Keeping a picture would need a complete terminal emulator in the agent.
+
+If several pages show the same terminal, it has the size that was set last.
+
+### 6. Slow browsers slow down the program, for a while
+
+Every place where output could pile up has a limit:
+
+| Where | Limit |
+| --- | --- |
+| Agent, for each terminal | 512 KB of recent output, 8 terminals |
+| Agent to browser | 128 KB that the page has not confirmed. It confirms what it has shown, not what it has received. |
+| Gateway, each direction | At 1 MB it stops reading from the other side |
+| Gateway, each side of a connection | 16 MB a second, so that one workspace cannot keep it busy for everyone |
+
+If even the fastest browser is more than 256 KB behind, the program has to wait, as it would in a normal terminal. This way nothing
+is missing. But a page in a background tab, or a laptop that was closed, would stop an installation for good. So after 5
+seconds without progress the program goes on, and the browser misses the part that is no longer kept. Without a browser, a program
+never waits.
+
+Measured: a program printed a million lines. Chrome showed the end after 1.5 seconds, and the page used 29 MB of memory.
+
+### 7. Files: open first, then check
+
+Checking a path and then opening it leaves a moment in which code in the workspace can turn a folder into a link that leads out.
+So the agent opens the file or folder first, asks Linux where what it has opened really is, and continues only if that is in the
+repository. It then works with what it has opened, and not with the path. Links that stay in the repository work.
+
+This does not protect the rest of the container from the owner, who has a terminal. It makes sure that the file channel does what
+it says, also for a repository that was made to trick it.
+
+Files are written to a temporary file first and then renamed, so an interrupted connection never leaves half a file. Renaming
+refuses to replace something. Files of more than 2 MB, folders with more than 5000 entries, and everything that is not a normal
+file are refused or cut off.
+
+### 8. The agent is part of the builder's image
+
+Workspaces and builds use the same image, so there is only one to keep up to date. It is now `dropslop-builder:3` and 15 MB
+larger. node-pty has to be compiled for Linux, which happens in a step of its own, so that the compilers are not in the result.
+A build does not start the agent.
+
+After a change to `apps/workspace-agent` or `packages/shared` the image needs a new number. A test compares the image with the
+code, and fails if they differ.
+
+### Not in this version
+
+A file browser or editor: the channel for files is complete and tested, but the page only shows terminals. Creating, waking and
+deleting workspaces in the dashboard, opening a development server from outside, and sleeping when nobody is connected.
+
 ## Development workspaces
 
 **Status: accepted on 1 January 2027, and built.**
@@ -71,7 +189,7 @@ Once the clone has succeeded, it never runs again. If the volume is missing late
 quietly starting over without the user's changes.
 
 The image needs a `/workspace` that belongs to user 1000. Measured: otherwise a new volume belongs to root, and the workspace
-cannot write to it. The image therefore has a number now, `dropslop-builder:2`, so that existing installations build it again.
+cannot write to it. The image therefore has a number now, so that existing installations build it again.
 
 ### 4. The same isolation as builds, from the same code
 
@@ -118,7 +236,8 @@ that has quotas, such as XFS, which Docker Desktop does not offer.
 
 Builds have a time limit. Without one, workspaces would hold their memory until someone remembers them. The container ends
 itself after that time, as build containers do, even if the manager is gone. Files are kept. Sleeping when nobody is using it
-would be better, but until there is an editor or a terminal, nothing tells whether someone is.
+would be better. When this was decided, there was no terminal, so nothing told whether someone was. The gateway could tell now, but
+a program may be running on purpose while nobody is connected, so that is a decision of its own.
 
 At most 2 workspaces are awake at once for the whole installation, with 2 GB of memory each. Together with a build of 3 GB that
 is 7 GB, which is about all that a machine with 8 GB can give.
@@ -139,5 +258,6 @@ Volumes are not part of the backups yet. `docker volume prune --all` deletes the
 
 ### Not in the first version
 
-An editor or terminal in the browser, a page in the dashboard, opening a development server from outside, pushing to GitHub,
-private repositories, backups of workspaces, and sleeping when idle.
+An editor in the browser, opening a development server from outside, pushing to GitHub, private repositories, backups of
+workspaces, and sleeping when idle. Terminals in the browser were added later, see
+[the connection between the browser and a workspace](#the-connection-between-the-browser-and-a-workspace).

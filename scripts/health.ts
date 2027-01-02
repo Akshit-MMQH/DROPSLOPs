@@ -7,13 +7,14 @@ const NO_ANSWER = "no valid response";
 
 /** Prints the health of every app. Returns true only if all of them pass, or with `any`, if one answers. */
 export async function checkApps({ quiet = false, any = false } = {}) {
-  const env = loadEnv(["WEB_PORT", "API_PORT", "WORKER_PORT", "SITES_PORT", "WORKSPACE_MANAGER_PORT"]);
+  const env = loadEnv(["WEB_PORT", "API_PORT", "WORKER_PORT", "SITES_PORT", "WORKSPACE_MANAGER_PORT", "WORKSPACE_GATEWAY_PORT"]);
   const apps = {
     web: env.WEB_PORT,
     api: env.API_PORT,
     worker: env.WORKER_PORT,
     sites: env.SITES_PORT,
     "workspace-manager": env.WORKSPACE_MANAGER_PORT,
+    "workspace-gateway": env.WORKSPACE_GATEWAY_PORT,
   };
 
   const results = await Promise.all(

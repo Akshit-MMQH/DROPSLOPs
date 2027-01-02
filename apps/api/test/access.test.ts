@@ -93,6 +93,7 @@ const routes = () =>
     ["GET", `/deployments/${deployment.id}/logs/stream`, 200],
     ["PUT", "/projects/hers/variables/NEW", 204],
     ["DELETE", "/projects/hers/variables/NEW", 204],
+    ["GET", `/workspaces/${workspace.id}`, 200],
     ["POST", `/workspaces/${workspace.id}/stop`, 200],
     ["POST", `/workspaces/${workspace.id}/wake`, 202],
     ["DELETE", `/workspaces/${workspace.id}`, 204],

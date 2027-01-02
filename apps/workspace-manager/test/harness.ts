@@ -66,20 +66,31 @@ async function removeBoxes({ managerId }: ManagerContext) {
   }
 }
 
-export async function startProxy(name: string) {
+/** With a token, it also is the relay for a gateway. Returns the port of that on this machine. */
+export async function startProxy(name: string, { relayToken }: { relayToken?: string } = {}): Promise<number | null> {
   const proxy = proxyOf(name);
-  await removeContainers([proxy]);
+  await stopProxy(name);
+  const relay = relayToken
+    ? [`--network=${proxy}`, "--network-alias=workspace-relay", "--publish=127.0.0.1::3129", `--env=RELAY_TOKEN=${relayToken}`]
+    : [];
+  if (relayToken) await docker(["network", "create", proxy]);
   const fixtures = fileURLToPath(new URL("../../worker/test/", import.meta.url));
   await docker([
-    "run", "--detach", "--rm", "--init", `--name=${proxy}`,
+    "run", "--detach", "--rm", "--init", `--name=${proxy}`, ...relay,
     `--volume=${fixtures}fixtures:/fixtures:ro`,
     `--volume=${fixtures}serve-fixtures.sh:/serve.sh:ro`,
     BUILDER_IMAGE, "sh", "-c",
-    "node /opt/proxy.mjs & node -e 'require(\"net\").createServer(() => {}).listen(9419)' & exec sh /serve.sh",
+    `node ${relayToken ? "--import=/opt/relay.mjs" : ""} /opt/proxy.mjs & node -e 'require(\"net\").createServer(() => {}).listen(9419)' & exec sh /serve.sh`,
   ]);
   await docker(["exec", proxy, "sh", "-c", "for i in $(seq 100); do test -f /tmp/ready && exit; sleep 0.1; done; exit 1"]);
+  return relayToken ? Number((await docker(["port", proxy, "3129"])).split(":").at(-1)) : null;
 }
-export const stopProxy = (name: string) => removeContainers([proxyOf(name)]);
+export async function stopProxy(name: string) {
+  const proxy = proxyOf(name);
+  await removeContainers([proxy]);
+  const networks = await docker(["network", "ls", "--quiet", `--filter=name=^${proxy}$`]);
+  if (networks) await docker(["network", "rm", proxy]);
+}
 
 export async function addWorkspace(db: Db, repo = "html", values: Partial<typeof workspaces.$inferInsert> = {}) {
   const [user] = await db.insert(users).values({ email: `${crypto.randomUUID()}@example.com` }).returning();
