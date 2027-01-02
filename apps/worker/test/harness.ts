@@ -2,8 +2,7 @@ import { once } from "node:events";
 import { get, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
-import { loadEnv } from "@dropslop/config";
-import { BUILDER_IMAGE, docker } from "@dropslop/containers";
+import { allKeys, loadEnv } from "@dropslop/config";
 import { buildLogs, createDb, type Db, deployments, environmentVariables, projects, runMigrations, users } from "@dropslop/db";
 import {
   createRedis,
@@ -11,12 +10,11 @@ import {
   createStorage,
   createVault,
   ensureBucket,
-  serviceKeys,
   variableContext,
 } from "@dropslop/services";
 import { GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { asc, eq } from "drizzle-orm";
-import { BUILD_NETWORK, type Limits } from "../src/container.ts";
+import { BUILDER_IMAGE, docker, type Limits } from "../src/container.ts";
 import type { PipelineContext } from "../src/pipeline.ts";
 
 // Tests have their own database, bucket and worker id, so they never touch development data
@@ -29,7 +27,7 @@ export const limits: Limits = { timeoutSeconds: 240, cpus: 2, memoryMb: 1024, di
 
 /** The context for one test. Each gets its own worker id, because tests run at the same time. */
 export function createContext(workerId: string, overrides: Partial<Limits> = {}): PipelineContext {
-  const env = loadEnv([...serviceKeys, "ENCRYPTION_KEY"]);
+  const env = loadEnv(allKeys);
   const url = new URL(env.DATABASE_URL);
   url.pathname = DATABASE;
   return {
@@ -68,7 +66,7 @@ export async function setUp(context: PipelineContext) {
   await tearDownRepos();
   const directory = fileURLToPath(new URL(".", import.meta.url));
   await docker([
-    "run", "--detach", "--rm", `--name=${REPOS}`, `--network=${BUILD_NETWORK}`,
+    "run", "--detach", "--rm", `--name=${REPOS}`, "--network=dropslop-builds",
     `--volume=${directory}fixtures:/fixtures:ro`,
     `--volume=${directory}serve-fixtures.sh:/serve.sh:ro`,
     BUILDER_IMAGE, "sh", "/serve.sh",

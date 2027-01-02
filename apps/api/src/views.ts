@@ -3,8 +3,6 @@ import { type CacheReport, type Db, deployments, environmentVariables, projects,
 import { and, asc, desc, eq, getTableColumns, lt } from "drizzle-orm";
 import type { Quotas } from "./quotas.ts";
 
-export type { WorkspaceSummary } from "./workspaces.ts";
-
 type Deployment = typeof deployments.$inferSelect;
 type Project = typeof projects.$inferSelect;
 

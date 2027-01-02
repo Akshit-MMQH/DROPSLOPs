@@ -31,11 +31,10 @@ test("only accepts changes from its own pages", () => {
 });
 
 test("only frames deployed sites, and nobody frames the dashboard", () => {
-  const policy = contentSecurityPolicy("abc", new URL("https://example.net"), ["wss://dash.example.com"], false);
+  const policy = contentSecurityPolicy("abc", new URL("https://example.net"), false);
   assert.match(policy, /frame-src https:\/\/\*\.example\.net;/);
   assert.match(policy, /frame-ancestors 'none'/);
   assert.match(policy, /script-src 'self' 'nonce-abc' 'strict-dynamic';/);
-  assert.match(policy, /connect-src 'self' wss:\/\/dash\.example\.com;/);
 });
 
 test("protects the session cookie", () => {

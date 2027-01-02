@@ -1,4 +1,3 @@
-import { dashboardHosts } from "@dropslop/shared/dashboard";
 import type { Settings } from "./settings.ts";
 
 const READS = ["GET", "HEAD", "OPTIONS"];
@@ -12,24 +11,26 @@ const READS = ["GET", "HEAD", "OPTIONS"];
  */
 export function refuse(
   request: { method: string; path: string; host: string | null; origin: string | null },
-  settings: Pick<Settings, "dashboard" | "isPublic">,
+  { dashboard, isPublic }: Pick<Settings, "dashboard" | "isPublic">,
 ): number | null {
+  const hosts = [dashboard.host];
+  if (!isPublic) hosts.push(`127.0.0.1:${dashboard.port}`, `localhost:${dashboard.port}`);
   const host = request.host?.toLowerCase() ?? "";
   // `pnpm start` checks this from the same machine, whatever the public address is.
   if (request.path === "/health" && host.startsWith("127.0.0.1:")) return null;
-  if (!dashboardHosts(settings).includes(host)) return 421;
+  if (!hosts.includes(host)) return 421;
   if (READS.includes(request.method)) return null;
-  return request.origin === `${settings.dashboard.protocol}//${host}` ? null : 403;
+  return request.origin === `${dashboard.protocol}//${host}` ? null : 403;
 }
 
-/** Everything a page may load or connect to. The preview of a deployed site and the workspace gateway are the only things from elsewhere. */
-export function contentSecurityPolicy(nonce: string, sites: URL, gateway: string[], development: boolean): string {
+/** Everything a page may load or connect to. The preview of a deployed site is the only thing from elsewhere. */
+export function contentSecurityPolicy(nonce: string, sites: URL, development: boolean): string {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
-    `connect-src 'self' ${development ? "ws:" : gateway.join(" ")}`,
+    `connect-src 'self'${development ? " ws:" : ""}`,
     `frame-src ${sites.protocol}//*.${sites.host}`,
     "frame-ancestors 'none'",
     "form-action 'self'",

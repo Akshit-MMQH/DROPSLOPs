@@ -4,9 +4,6 @@ DROPSLOP runs code from strangers' repositories, so the main question is what th
 could do. This is the result of attacking it before launch, on 30 and 31 December 2026. The attacks ran against a local
 installation. It was a self-review with the help of an AI, not an audit by an independent expert.
 
-[Development workspaces](#development-workspaces) were added on 2 January 2027. Their isolation has tests, but they have not been attacked
-in the same way yet.
-
 ## Reporting a problem
 
 Please use "Report a vulnerability" under the Security tab of the GitHub repository, not a public issue.
@@ -37,9 +34,8 @@ worked before the fix. The last column names the test that covers it.
   and do not see the Docker socket. No kernel exploits were tried.
 - **Cloud metadata and private networks through the proxy:** `169.254.169.254`, `127.0.0.1` in several spellings, IPv6, the
   host and other ports are refused. The proxy connects to the address it checked, so a second DNS answer changes nothing.
-- **Command injection:** repository addresses have to match one strict pattern, and commands are lists of
-  arguments that no shell on the host interprets. Builds only use commit hashes. Workspaces pass a branch name to git, as one
-  argument and only if GitHub lists that branch.
+- **Command injection:** repository addresses have to match one strict pattern, branch names never reach a command, and
+  commands are lists of arguments that no shell on the host interprets.
 - **Path traversal:** `..`, encoded dots, absolute paths, symlinks and hard links are refused, both when files are uploaded
   and when they are requested.
 - **Reading variables back:** there is no route for it. They are encrypted, bound to project and name, reach the build
@@ -47,35 +43,14 @@ worked before the fix. The last column names the test that covers it.
 - **A deployed site attacking the dashboard:** requests are blocked by the browser and refused by the server, the page
   cannot be framed, and the session cookie never leaves the dashboard's own host.
 
-## Development workspaces
-
-They run code from strangers' repositories like builds do, but for hours, next to each other, and with files that stay.
-
-| What could go wrong | What is done about it | Test |
-| --- | --- | --- |
-| Getting out of the container, or to private networks | The same options as for builds, from the same function | `manager.test.ts`, "isolates workspaces like builds" runs the program that checks builds |
-| Reaching other workspaces or a running build | A network for each workspace | "keeps workspaces apart from each other and from builds" |
-| Reading secrets | Workspaces get neither secrets of the platform nor a project's variables. The manager does not have `ENCRYPTION_KEY`. | "isolates workspaces like builds" checks the list of variables |
-| Filling the disk | Slower writing, a check every 30 seconds from outside, and 5 GB that stay free | "puts a workspace to sleep that takes up too much space" |
-| Using up the connections to the internet | A proxy apart from the one for builds, with a limit for each workspace | `proxy.test.ts` |
-| Containers that nobody knows about | The manager compares Docker with the database at startup and every 30 seconds | `kill.test.ts` |
-| Using someone else's workspace | The API limits every query to the owner. The gateway asks it before it accepts a connection, and every 30 seconds after that. | `access.test.ts`, `gateway.test.ts`, `end-to-end.test.ts` |
-| Another website that opens a terminal in the visitor's browser | The gateway only accepts the exact `Origin` and `Host` of the dashboard | "refuses everyone else before there is a connection" |
-| A workspace that attacks the browser or the gateway | Every message is checked and written again, with limits for size and speed. The agent is given no secrets. | "ends a connection as soon as one side sends something that is not valid", "a hostile agent does not slow down the others", `relay.test.ts` |
-| Paths and links that lead out of the repository | The agent opens first, and then checks what it has opened | `files.test.ts`, "while a link constantly changes between inside and outside" |
-| Endless output that fills the memory | Limits in the agent and the gateway. The program waits, or the browser misses a part. | "stops reading from the agent, so that memory stays the same" |
-
 ## Remaining risks
 
-- **Builds and workspaces share the machine's kernel.** This is the largest one. A kernel flaw could turn their code into full
-  access to the machine. Keep the system updated, only allow people you trust, do not run DROPSLOP next to anything valuable, and
+- **Builds share the machine's kernel.** This is the largest one. A kernel flaw could turn build code into full access to the
+  machine. Keep the system updated, only allow people you trust, do not run DROPSLOP next to anything valuable, and
   consider gVisor (`BUILD_RUNTIME=runsc`, not tested here).
-- **The worker and the workspace manager control Docker**, which equals root on the machine. A flaw in them would be serious.
-- **The disk limit of workspaces is not exact**, and nobody checks it while the manager is not running. The limit for writing does not
-  work on every file system, for example not on Btrfs, and was only tested with Docker Desktop.
-- **Builds and workspaces can reach the public internet** on port 443, workspaces for up to 12 hours at a time. A malicious
-  dependency can send away the variables of its own project, and a user can spend that time on something else.
-- **An open terminal notices up to 30 seconds late** that its owner has signed out elsewhere or is no longer on the list.
+- **The worker controls Docker**, which equals root on the machine. A flaw in the worker itself would be serious.
+- **Builds can reach the public internet** on port 443. A malicious dependency can send away the variables of its own project,
+  and a user can spend their build minutes on something else.
 - **Masking is a safety net.** It misses values shorter than 8 characters and values that the build has changed.
 - **All sites share one domain**, and can set cookies for each other. See the README.
 - **Phishing:** allowed users can publish anything on your sites domain. Its reputation is yours.

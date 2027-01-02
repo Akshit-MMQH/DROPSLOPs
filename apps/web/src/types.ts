@@ -8,6 +8,5 @@ export type DeploymentSummary = Json<views.DeploymentSummary>;
 export type DeploymentDetail = Json<views.DeploymentDetail>;
 export type ProjectListItem = Json<views.ProjectListItem>;
 export type ProjectDetail = Json<views.ProjectDetail>;
-export type WorkspaceSummary = Json<views.WorkspaceSummary>;
 export type Usage = views.Usage;
 export type StatusUpdate = Json<DeploymentStatus> & { now: string };

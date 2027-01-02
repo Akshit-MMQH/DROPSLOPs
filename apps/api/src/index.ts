@@ -2,9 +2,8 @@ import { checkLaunch, launchKeys, loadEnv } from "@dropslop/config";
 import { connectServices, createBuildQueue, createVault, serviceKeys } from "@dropslop/services";
 import { createApp } from "./app.ts";
 import { quotaKeys, readQuotas } from "./quotas.ts";
-import { readWorkspaceQuotas, workspaceKeys } from "./workspaces.ts";
 
-const env = loadEnv(["API_PORT", "ENCRYPTION_KEY", ...launchKeys, ...quotaKeys, ...workspaceKeys, ...serviceKeys]);
+const env = loadEnv(["API_PORT", "ENCRYPTION_KEY", ...launchKeys, ...quotaKeys, ...serviceKeys]);
 const addresses = checkLaunch(env);
 const services = connectServices(env);
 const queue = createBuildQueue(env.REDIS_URL);
@@ -20,7 +19,6 @@ const app = createApp({
       ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET, allowed: env.ALLOWED_GITHUB_USERS ?? [] }
       : null,
   quotas: readQuotas(env),
-  workspaceQuotas: readWorkspaceQuotas(env),
   health: () => services.health("api"),
 });
 

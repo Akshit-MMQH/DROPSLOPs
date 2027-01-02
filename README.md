@@ -1,8 +1,7 @@
 # DROPSLOP
 
 A small, self-hosted deployment platform for static sites. Paste the address of a public GitHub
-repository, watch it build, and get a live site. Every build runs in its own locked-down container. So does every
-[development workspace](#development-workspaces), a copy of a repository that keeps your changes.
+repository, watch it build, and get a live site. Every build runs in its own locked-down container.
 
 - [Run it](#run-it) on your computer in a few minutes
 - [Going public](#going-public) with GitHub sign-in and a Cloudflare Tunnel
@@ -40,14 +39,13 @@ built on your machine. When it prints `Everything is running`:
 3. Follow the build. When it is done, the site is shown next to the log, at `http://<name>.localhost:4002`.
    The first build downloads all packages, which can take a few minutes on a slow connection. Later ones use the cache.
 
-Ctrl+C stops the apps. The containers keep running until `pnpm services:stop`. Data is kept. Development workspaces that are
-awake also keep running, for up to 12 hours, so stop them first if you want their memory back.
+Ctrl+C stops the apps. The containers keep running until `pnpm services:stop`. Data is kept.
 
 Nobody has to sign in, because everything only listens on this computer.
 
 ### If something is in the way
 
-- **A port is taken.** The apps use 3000 and 4000 to 4004, the containers 4005, 5432, 6379, 9000 and 9001.
+- **A port is taken.** The apps use 3000, 4000, 4001 and 4002, the containers 5432, 6379, 9000 and 9001.
   Change the port in `.env`. The addresses further down in that file (`API_URL`, `DATABASE_URL`, `REDIS_URL`,
   `S3_ENDPOINT`) contain the ports too.
 - **`<name>.localhost` does not open.** Chrome, Edge and Firefox resolve it by themselves. Other programs may not.
@@ -64,13 +62,9 @@ flowchart LR
   subgraph machine [Your machine: everything listens on 127.0.0.1 only]
     cloudflared --> web["web :3000<br/>dashboard, session cookie"]
     cloudflared --> sites["sites :4002<br/>serves deployed files"]
-    cloudflared --> gateway["workspace gateway :4004<br/>connects browsers to terminals"]
-    gateway -->|session token| api
     web -->|session token| api["api :4000<br/>sign-in, ownership, quotas"]
     api -->|new builds| redis[(Redis<br/>queue, live logs)]
     api --> pg[(Postgres<br/>projects, logs,<br/>encrypted variables)]
-    redis --> manager["workspace manager :4003<br/>starts and stops workspaces"]
-    manager --> pg
     redis --> worker["worker :4001<br/>one build at a time"]
     worker --> pg
     worker -->|checked files, cache| s3[(MinIO<br/>site files, caches)]
@@ -83,19 +77,10 @@ flowchart LR
     end
     worker -->|docker exec| build
     build --> proxy
-
-    subgraph own [One Docker network for each workspace]
-      workspace["workspace with its agent<br/>untrusted code, own volume"]
-      workspaceproxy["workspace proxy<br/>and relay :4005"]
-    end
-    manager -->|docker| workspace
-    gateway -->|token| workspaceproxy
-    workspaceproxy <--> workspace
   end
 
   api -->|branches, sign-in| github[(GitHub)]
   proxy -->|"public addresses, port 443 only"| internet[(GitHub, npm)]
-  workspaceproxy --> internet
 ```
 
 A deployment goes through five stages. If any of them fails, the current site stays online.
@@ -114,45 +99,10 @@ A deployment goes through five stages. If any of them fails, the current site st
 | `apps/api` | Fastify API. Decides who may see and do what. It can encrypt variables, but nothing returns them. |
 | `apps/worker` | Builds deployments, and cleans up storage every hour |
 | `apps/sites` | Serves deployed sites |
-| `apps/workspace-manager` | Starts, stops and deletes the containers of development workspaces |
-| `apps/workspace-gateway` | Connects browsers to workspaces, after asking the API who may. No access to the database or to Docker. |
-| `apps/workspace-agent` | Runs inside each workspace, and does its files and terminals. Not trusted. |
 | `packages/config` | Settings, and the checks that a public setup has to pass |
 | `packages/db`, `packages/services` | Database schema, and what the apps share |
-| `packages/shared` | The messages between browser and workspace, and their checks |
-| `packages/containers` | How containers with untrusted code are locked down. Used for builds and workspaces. |
-| `docker/builder` | Image for builds, workspaces, their proxies and the relay |
-| `docs/decisions.md` | Why some things are the way they are |
+| `docker/builder` | Image for build containers and their proxy |
 | `scripts` | Start, backup, restore, tunnel |
-
-## Development workspaces
-
-A workspace is a container with a clone of one of your projects, for working on it in the browser. The dashboard has no button to
-create one yet, so ask the API:
-
-```sh
-curl http://127.0.0.1:4000/workspaces -H "content-type: application/json" -d '{"project": "<slug>"}'
-```
-
-Then open `http://127.0.0.1:3000/workspaces/<id>` with the `id` from the answer. The page shows up to 8 terminals. They belong to
-the workspace and not to the page: reload it, close it or lose the connection during an installation, and the installation goes on.
-When you come back, you see the same terminal with its latest 512 KB of output. Ctrl+F6 moves the keyboard out of the terminal.
-
-There is no file browser or editor yet, only the connection for one: list, read, write, rename, delete and watch, in
-[packages/shared](packages/shared/src/messages.ts).
-
-| State | |
-| --- | --- |
-| `creating` | The repository is being cloned |
-| `running` | |
-| `sleeping` | There is no container. The files are kept. |
-| `waking` | It gets a new container with the same files |
-| `failed` | With a reason. Can be woken to try again. |
-| `deleted` | The files are gone too |
-
-Everything in `/workspace` survives: the repository in `repo`, with changes you have not committed, and the home directory in
-`home`. Running programs and `/tmp` do not. Workspaces are locked down like builds, and cannot reach each other. They do not get
-the project's environment variables, and cannot push to GitHub.
 
 ## Benchmarks
 
@@ -263,24 +213,18 @@ All of them are settings in `.env`, which [.env.example](.env.example) explains.
 | | Default |
 | --- | --- |
 | Each build | 10 minutes, 2 CPUs, 3 GB memory, 1.5 GB disk, 100 MB output |
-| Each workspace | 2 CPUs, 2 GB memory, 5 GB disk. Falls asleep after 12 hours. |
-| All workspaces | 2 awake at once |
-| Each user, at once | 3 builds waiting or running, 20 projects, 2 GB storage, 3 workspaces |
+| Each user, at once | 3 builds waiting or running, 20 projects, 2 GB storage |
 | Each user, in 24 hours | 50 builds, 120 build minutes |
 | Kept for each project | The live site, the newest 10 successful deployments, 3 dependency caches |
 | Logs and unused caches | Deleted after 30 days, except the log of the live site |
 
 There are also fixed limits. Each user: 10 deployments and 600 requests a minute, 10 open logs. Each visitor: 300
-requests a minute to the dashboard, 1200 to sites, 50 at once, and 60 attempts to connect to a workspace. Each workspace: 8
-terminals, 10 open pages.
+requests a minute to the dashboard, 1200 to sites, 50 at once.
 
 ## Backups
 
 `pnpm start` makes one a day and keeps the newest 7. `pnpm backup` makes one now. Each is a folder in `backups/` with
 the database and the files of all sites, but not the dependency caches, which fill themselves again.
-
-**The files of development workspaces are not in the backups.** They are in Docker volumes named `dropslop-workspace-<id>`, which
-`docker volume prune --all` deletes while a workspace is asleep.
 
 **Also copy `.env` somewhere safe.** Backups do not contain `ENCRYPTION_KEY`, and without it saved environment
 variables cannot be read. And set `BACKUP_DIR` to another disk, or copy the folder elsewhere: a backup on the same
@@ -315,8 +259,7 @@ For Redis (`REDIS_PASSWORD`, `REDIS_URL`) and storage (`S3_SECRET_KEY`), changin
 - **No automatic deployments.** Press "Deploy latest commit" after a push. There are no webhooks yet.
 - **One build at a time**, for everyone together. Others wait in the queue. This also keeps builds apart from each other.
 - **One machine.** If it is off, the dashboard and all sites are too.
-- **The disk limit of workspaces is not exact.** It is checked every 30 seconds, so one can exceed it by about 2 GB for a moment.
-- **Builds and workspaces share the kernel of your machine.** A flaw in the Linux kernel could let their code out of its container.
+- **Builds share the kernel of your machine.** A flaw in the Linux kernel could let build code out of its container.
   Only allow people you trust, or set `BUILD_RUNTIME=runsc` after installing [gVisor](https://gvisor.dev/docs/user_guide/install/),
   which was not tested here.
 - **Deployed sites are public**, including older deployments, for anyone who knows the address. So is anything the build
@@ -339,9 +282,8 @@ More about security is in [SECURITY.md](SECURITY.md#remaining-risks).
 | `pnpm health` | Check all running apps |
 | `pnpm db:generate` | Create a migration after editing `packages/db/src/schema.ts` |
 
-After changing `docker/builder`, `apps/workspace-agent` or `packages/shared`, raise the number of the image in
-`docker-compose.yml` and `packages/containers`, so that every installation builds it again. Run only one worker and one
-workspace manager for each database: at startup, they clean up after the one before.
+After changing `docker/builder`, run `docker compose build build-proxy`. Run only one worker for each database: at
+startup, it marks unfinished builds as failed.
 
 The API can be used directly from the same machine. When sign-in is on, it needs a session token:
 
@@ -359,10 +301,6 @@ curl http://127.0.0.1:4000/deployments -H "content-type: application/json" \
 | `GET /deployments/:id/logs/stream` | Server-Sent Events: `line`, `status`, `ping`, `end`. Continues after `Last-Event-ID`. |
 | `PUT`, `DELETE /projects/:slug/variables/:name` | There is no way to read a value. |
 | `GET /usage` | What you have used of your limits |
-| `GET /workspaces`, `GET /workspaces/:id` | Yours, without deleted ones |
-| `POST /workspaces` | `project` (its slug), and optionally `branch` |
-| `POST /workspaces/:id/stop`, `POST /workspaces/:id/wake` | |
-| `DELETE /workspaces/:id` | Deletes its files too |
 
 **Logs.** The worker numbers the lines of each build, removes secrets, publishes them to Redis and saves them to Postgres in
 batches. The number is also the event id, so a reader that reconnects continues exactly where it stopped. A log holds at

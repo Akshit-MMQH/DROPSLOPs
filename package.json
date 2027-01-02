@@ -24,7 +24,6 @@
     "@dropslop/config": "workspace:*",
     "@dropslop/db": "workspace:*",
     "@dropslop/services": "workspace:*",
-    "@dropslop/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "tar-stream": "^3.3.0"
   },

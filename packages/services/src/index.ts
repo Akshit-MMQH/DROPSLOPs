@@ -18,7 +18,6 @@ export * from "./rate-limit.ts";
 export * from "./redact.ts";
 export * from "./site-server.ts";
 export * from "./vault.ts";
-export * from "./workspaces.ts";
 
 export const serviceKeys = [
   "DATABASE_URL",

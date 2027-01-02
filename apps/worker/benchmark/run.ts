@@ -9,7 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { DeleteBucketCommand, DeleteObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
-import { loadEnv } from "@dropslop/config";
+import { allKeys, loadEnv } from "@dropslop/config";
 import { createDb, dependencyCaches, deployments, projects, runMigrations, users } from "@dropslop/db";
 import {
   createRedis,
@@ -20,10 +20,9 @@ import {
   fetchRefs,
   logStreamKey,
   parseGitHubUrl,
-  serviceKeys,
 } from "@dropslop/services";
 import { eq } from "drizzle-orm";
-import { BUILDER_IMAGE, docker } from "@dropslop/containers";
+import { BUILDER_IMAGE, docker } from "../src/container.ts";
 import { type PipelineContext, runDeployment } from "../src/pipeline.ts";
 import { summarize } from "./statistics.ts";
 
@@ -41,17 +40,7 @@ if (!Number.isInteger(runs) || runs < 1) throw new Error("--runs must be a whole
 const repo = parseGitHubUrl(options.repo);
 if (!repo) throw new Error("--repo must look like https://github.com/owner/repo");
 
-const env = loadEnv([
-  ...serviceKeys,
-  "ENCRYPTION_KEY",
-  "BUILD_TIMEOUT_SECONDS",
-  "BUILD_CPUS",
-  "BUILD_MEMORY_MB",
-  "BUILD_DISK_MB",
-  "MAX_OUTPUT_MB",
-  "MAX_CACHE_MB",
-  "BUILD_RUNTIME",
-]);
+const env = loadEnv(allKeys);
 const refs = await fetchRefs(repo);
 const branch = refs?.defaultBranch;
 const commitSha = branch && refs.branches.get(branch);

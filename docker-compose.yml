@@ -61,11 +61,10 @@ services:
       retries: 30
 
   # Internet access for build containers. See docker/builder/proxy.mjs.
-  build-proxy: &proxy
-    image: dropslop-builder:3
-    build:
-      context: .
-      dockerfile: docker/builder/Dockerfile
+  build-proxy:
+    # After a change in docker/builder, raise this number here and in apps/worker/src/container.ts.
+    image: dropslop-builder:5
+    build: docker/builder
     command: ["node", "/opt/proxy.mjs"]
     init: true
     read_only: true
@@ -79,22 +78,6 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
-
-  # The same for workspaces. The workspace manager connects it to the network of each workspace that is
-  # awake, and looks for it under this name. That makes it the one place that can reach every workspace, so
-  # it also passes on connections from the workspace gateway. See docker/builder/relay.mjs.
-  workspace-proxy:
-    <<: *proxy
-    container_name: dropslop-workspace-proxy
-    command: ["node", "--import=/opt/relay.mjs", "/opt/proxy.mjs"]
-    environment:
-      PROXY_MAX_PER_CLIENT: 128
-      RELAY_TOKEN: ${WORKSPACE_RELAY_TOKEN:-}
-    ports:
-      - "127.0.0.1:${WORKSPACE_RELAY_PORT:-4005}:3129"
-    networks:
-      egress:
-        aliases: [workspace-relay]
 
 networks:
   # Internal: containers here cannot reach the internet or the other services. Isolated: this machine

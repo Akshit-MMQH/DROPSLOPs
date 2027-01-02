@@ -8,9 +8,6 @@ const port = z.coerce.number().int().min(1).max(65535);
 const encryptionKey = z
   .string({ error: "is missing. `pnpm dev` creates one" })
   .refine((value) => /^[A-Za-z0-9+/]{43}=$/.test(value), "must be 32 bytes in base64. `pnpm dev` creates one");
-const relayToken = z
-  .string({ error: "is missing. `pnpm dev` creates one" })
-  .regex(/^[0-9a-f]{64}$/, "must be 32 bytes in hexadecimal. `pnpm dev` creates one");
 const positiveInt = z.coerce.number().int().positive();
 const address = z
   .url({ protocol: /^https?$/ })
@@ -22,9 +19,6 @@ const schema = z.object({
   API_PORT: port,
   WORKER_PORT: port,
   SITES_PORT: port.default(4002),
-  WORKSPACE_MANAGER_PORT: port.default(4003),
-  WORKSPACE_GATEWAY_PORT: port.default(4004),
-  WORKSPACE_RELAY_PORT: port.default(4005),
   API_URL: z.url({ protocol: /^https?$/ }),
   DASHBOARD_URL: address.optional(),
   SITES_URL: address.optional(),
@@ -49,16 +43,8 @@ const schema = z.object({
   BUILD_DISK_MB: positiveInt.default(1536),
   MAX_OUTPUT_MB: positiveInt.default(100),
   MAX_CACHE_MB: positiveInt.default(500),
-  /** Another Docker runtime for builds and workspaces, such as gVisor's "runsc". */
+  /** Another Docker runtime for builds, such as gVisor's "runsc". */
   BUILD_RUNTIME: z.string().regex(/^[A-Za-z0-9._-]+$/).optional(),
-  WORKSPACE_CPUS: z.coerce.number().positive().default(2),
-  WORKSPACE_MEMORY_MB: positiveInt.default(2048),
-  WORKSPACE_DISK_MB: positiveInt.default(5000),
-  WORKSPACE_MAX_HOURS: z.coerce.number().positive().default(12),
-  /** 32 random bytes. Only the gateway and the relay in front of the workspaces know it. */
-  WORKSPACE_RELAY_TOKEN: relayToken,
-  MAX_AWAKE_WORKSPACES: positiveInt.default(2),
-  MAX_WORKSPACES: positiveInt.default(3),
   MAX_ACTIVE_BUILDS: positiveInt.default(3),
   MAX_BUILDS_PER_DAY: positiveInt.default(50),
   MAX_BUILD_MINUTES_PER_DAY: positiveInt.default(120),

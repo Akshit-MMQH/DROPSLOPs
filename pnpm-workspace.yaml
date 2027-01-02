@@ -6,5 +6,3 @@ allowBuilds:
   # optional dependency, and msgpackr-extract is an optional speed-up for bullmq.
   esbuild: false
   msgpackr-extract: false
-  # Only runs inside workspaces. docker/builder/Dockerfile compiles it there.
-  node-pty: false

@@ -20,7 +20,6 @@ export async function createTestDb(name: string): Promise<Db> {
 }
 
 export const quotas = { activeBuilds: 3, buildsPerDay: 5, buildMinutesPerDay: 60, projects: 2, storageMb: 100 };
-export const workspaceQuotas = { perUser: 3, awake: 2 };
 export const sha = "a".repeat(40);
 
 /** The whole API with every check in place. Builds are only collected in `queued`. */
@@ -34,7 +33,6 @@ export function createTestApp(db: Db, options: Partial<ApiOptions> & { queued?: 
     addresses: { dashboard: new URL("http://127.0.0.1:3000"), sites: new URL("http://localhost:4002"), isPublic: false },
     signIn: null,
     quotas,
-    workspaceQuotas,
     health: async () => ({ service: "api", status: "ok", checks: {} }),
     fetchRefs: async () => ({ defaultBranch: "main", branches: new Map([["main", sha]]) }),
     ...options,
